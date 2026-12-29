@@ -1,3 +1,4 @@
+import { getSubtopicBySlug } from './curriculum';
 import type { AvatarCharacter, AvatarEmotion, Locale } from './types';
 
 export const SUPPORTED_LOCALES: {
@@ -25,13 +26,6 @@ interface EmotionCopy {
   tagline: string;
 }
 
-interface TopicCopy {
-  title: string;
-  category: string;
-  description: string;
-  concepts: Record<string, string>;
-}
-
 export interface LocaleDictionary {
   badge: string;
   heroSubtitleBefore: string;
@@ -40,17 +34,19 @@ export interface LocaleDictionary {
   quickDemoBtn: string;
   step1Title: string;
   step2Title: string;
-  loadingTopics: string;
+  step2SubtopicsLabel: string;
   sparksStartBefore: string;
   sparksStartBold: string;
   sparksStartMiddle: string;
   sparksToolsBold: string;
   startTeachingBtn: (name: string) => string;
   wakingApprentice: string;
-  characters: Record<AvatarCharacter, { name: string; role: string }>;
+  characters: Record<
+    AvatarCharacter,
+    { name: string; role: string; pickMeLine: string }
+  >;
   colorLabel: (char: AvatarCharacter, name: string) => string;
   difficulty: Record<string, string>;
-  topicsBySlug: Record<string, TopicCopy>;
   emotions: Record<AvatarEmotion, EmotionCopy>;
   arena: {
     teachingTo: string;
@@ -79,6 +75,8 @@ export interface LocaleDictionary {
     sparksDelta: string;
     takingNotes: (name: string) => string;
     inputPlaceholder: (topicTitle: string, name: string) => string;
+    attachImageTitle: string;
+    imageAttachedLabel: string;
     teachBtn: string;
     overwhelmTip: (name: string) => string;
     examPassedBadge: string;
@@ -115,18 +113,30 @@ export const TRANSLATIONS: Record<Locale, LocaleDictionary> = {
       '. Your apprentice only knows what you explain — if you make mistakes, it gets confused; if you master the topic, it unlocks PRO Mode and passes the exam.',
     quickDemoBtn: '1-Click Quick Demo',
     step1Title: '1. Choose & customize your apprentice',
-    step2Title: '2. Select what you will teach today',
-    loadingTopics: 'Loading verified curriculum from Supabase...',
+    step2Title: '2. Choose 1 of 3 subjects, then pick a subtopic',
+    step2SubtopicsLabel: 'Subtopics in this subject:',
     sparksStartBefore: 'You start with ',
     sparksStartBold: '30 Sparks ⚡',
     sparksStartMiddle: ' free to use ',
-    sparksToolsBold: 'Magnifier, Lightbulb & Shovel',
+    sparksToolsBold: 'Magnifier, Lightbulb, 3 Options & Shovel',
     startTeachingBtn: (name) => `Start Teaching ${name}!`,
     wakingApprentice: 'Waking up apprentice...',
     characters: {
-      alex: { name: 'Alex', role: 'Curious learner' },
-      sani: { name: 'Sani', role: 'Diligent note-taker' },
-      duck: { name: 'Duck', role: 'Gender-neutral mascot' },
+      alex: {
+        name: 'Alex',
+        role: 'Curious learner',
+        pickMeLine: 'Pick me! Pick me! I will be your best student!',
+      },
+      sani: {
+        name: 'Sani',
+        role: 'Literature & science fan',
+        pickMeLine: 'Pick me! I love literature & science — I will be your best student!',
+      },
+      duck: {
+        name: 'Duck',
+        role: 'Gender-neutral mascot',
+        pickMeLine: 'Quack! Quack! 🦆',
+      },
     },
     colorLabel: (char, name) =>
       char === 'duck' ? "Duck's feather color" : `${name}'s skin tone`,
@@ -134,44 +144,6 @@ export const TRANSLATIONS: Record<Locale, LocaleDictionary> = {
       basico: 'Beginner',
       intermedio: 'Intermediate',
       avanzado: 'Advanced',
-    },
-    topicsBySlug: {
-      'recursividad-pila': {
-        title: 'Recursion & The Call Stack',
-        category: 'Programming & Logic',
-        description:
-          'Teach your apprentice how a function calls itself safely without blowing up memory (Stack Overflow).',
-        concepts: {
-          autollamada: 'Self-Call',
-          caso_base: 'Base Case',
-          paso_recursivo: 'Recursive Step',
-          call_stack: 'Call Stack & Stack Overflow',
-        },
-      },
-      'busqueda-binaria-logaritmos': {
-        title: 'Binary Search & O(log n) Logarithms',
-        category: 'Algorithms & Math',
-        description:
-          'Explain how halving a problem uses base-2 logarithms to search thousands of items in just a few steps.',
-        concepts: {
-          requisito_orden: 'Sorted Data',
-          mitad_descarte: 'Divide & Discard',
-          logaritmo_base_2: 'Base-2 Logarithm Link',
-          comparacion_lineal: 'Advantage over O(n)',
-        },
-      },
-      'memoria-valor-referencia': {
-        title: 'Memory: Pass by Value vs. Reference',
-        category: 'Architecture & Data',
-        description:
-          'Help your apprentice visualize memory boxes, addresses, and why mutating an object sometimes alters the original.',
-        concepts: {
-          paso_valor: 'Pass by Value',
-          paso_referencia: 'Pass by Reference / Pointer',
-          stack_vs_heap: 'Primitives vs. Objects',
-          efecto_secundario: 'Mutation Risk',
-        },
-      },
     },
     emotions: {
       aburrido: { label: 'Bored', tagline: 'Waiting for you to start explaining...' },
@@ -211,10 +183,12 @@ export const TRANSLATIONS: Record<Locale, LocaleDictionary> = {
       sparksDelta: 'Sparks',
       takingNotes: (name) => `${name} is writing notes and thinking...`,
       inputPlaceholder: (topicTitle, name) =>
-        `Explain "${topicTitle}" to ${name} in your own words with examples... (Press Enter to send)`,
+        `Explain "${topicTitle}" to ${name} in your own words or attach an example image...`,
+      attachImageTitle: 'Attach example image',
+      imageAttachedLabel: 'Example image ready to send',
       teachBtn: 'Teach',
       overwhelmTip: (name) =>
-        `Tip: Sending huge walls of text at once can overwhelm ${name}. Go step by step!`,
+        `Tip: You can attach a diagram/example image or explain step by step so ${name} doesn't get overwhelmed!`,
       examPassedBadge: 'Exam Passed! PRO Mode',
       examFailedBadge: 'Needs Reinforcement',
       examScoreTitle: (score, total) => `Score: ${score} / ${total}`,
@@ -254,18 +228,30 @@ export const TRANSLATIONS: Record<Locale, LocaleDictionary> = {
       '. Tu aprendiz solo sabe lo que le explicas — si fallas, se confunde; si dominas el tema, desbloquea su Modo PRO y aprueba el examen.',
     quickDemoBtn: 'Demo Rápida en 1 Clic',
     step1Title: '1. Elige y personaliza a tu aprendiz',
-    step2Title: '2. Selecciona qué le vas a enseñar hoy',
-    loadingTopics: 'Cargando temario verificado desde Supabase...',
+    step2Title: '2. Elige 1 de los 3 temas y luego su subtema',
+    step2SubtopicsLabel: 'Subtemas disponibles:',
     sparksStartBefore: 'Arrancas con ',
     sparksStartBold: '30 Chispas ⚡',
     sparksStartMiddle: ' gratis para usar ',
-    sparksToolsBold: 'Lupa, Bombilla y Pala',
+    sparksToolsBold: 'Lupa, Bombilla, 3 Opciones y Pala',
     startTeachingBtn: (name) => `¡Empezar a Enseñar a ${name}!`,
     wakingApprentice: 'Despertando aprendiz...',
     characters: {
-      alex: { name: 'Alex', role: 'Aprendiz curioso' },
-      sani: { name: 'Sani', role: 'Aprendiz aplicada' },
-      duck: { name: 'Pato', role: 'Mascota sin género' },
+      alex: {
+        name: 'Alex',
+        role: 'Aprendiz curioso',
+        pickMeLine: '¡Elígeme a mí! ¡Elígeme a mí! ¡Seré tu mejor alumno!',
+      },
+      sani: {
+        name: 'Sani',
+        role: 'Amante de literatura y ciencia',
+        pickMeLine: '¡Elígeme a mí! Sé mucho de literatura y ciencia, ¡seré tu mejor alumna!',
+      },
+      duck: {
+        name: 'Pato',
+        role: 'Mascota sin género',
+        pickMeLine: '¡Cuac! ¡Cuac! 🦆',
+      },
     },
     colorLabel: (char, name) =>
       char === 'duck' ? 'Color de plumaje del Pato' : `Tono de piel de ${name}`,
@@ -273,44 +259,6 @@ export const TRANSLATIONS: Record<Locale, LocaleDictionary> = {
       basico: 'Básico',
       intermedio: 'Intermedio',
       avanzado: 'Avanzado',
-    },
-    topicsBySlug: {
-      'recursividad-pila': {
-        title: 'Recursividad y Pila de Llamadas',
-        category: 'Programación y Lógica',
-        description:
-          'Enséñale a tu aprendiz cómo una función se llama a sí misma sin explotar la memoria (Stack Overflow).',
-        concepts: {
-          autollamada: 'Autollamada',
-          caso_base: 'Caso Base',
-          paso_recursivo: 'Paso Recursivo',
-          call_stack: 'Pila de Llamadas y Stack Overflow',
-        },
-      },
-      'busqueda-binaria-logaritmos': {
-        title: 'Búsqueda Binaria y Logaritmos O(log n)',
-        category: 'Algoritmos y Logaritmos',
-        description:
-          'Explica cómo partir un problema a la mitad usa logaritmos base 2 para buscar miles de datos en pocos pasos.',
-        concepts: {
-          requisito_orden: 'Datos Ordenados',
-          mitad_descarte: 'Dividir y Descartar',
-          logaritmo_base_2: 'Relación con Logaritmo Base 2',
-          comparacion_lineal: 'Ventaja frente a O(n)',
-        },
-      },
-      'memoria-valor-referencia': {
-        title: 'Memoria: Paso por Valor vs. Referencia',
-        category: 'Arquitectura y Estructuras',
-        description:
-          'Ayuda a tu aprendiz a entender cajitas de memoria, direcciones y por qué modificar un objeto a veces cambia el original.',
-        concepts: {
-          paso_valor: 'Paso por Valor',
-          paso_referencia: 'Paso por Referencia / Puntero',
-          stack_vs_heap: 'Tipos Primitivos vs Objetos',
-          efecto_secundario: 'Riesgo de Mutación',
-        },
-      },
     },
     emotions: {
       aburrido: { label: 'Aburrido', tagline: 'Esperando que empieces a explicar...' },
@@ -350,10 +298,12 @@ export const TRANSLATIONS: Record<Locale, LocaleDictionary> = {
       sparksDelta: 'Chispas',
       takingNotes: (name) => `${name} está anotando y pensando...`,
       inputPlaceholder: (topicTitle, name) =>
-        `Explícale "${topicTitle}" a ${name} con tus propias palabras y ejemplos... (Enter para enviar)`,
+        `Explícale "${topicTitle}" a ${name} con tus palabras o adjunta una imagen de ejemplo...`,
+      attachImageTitle: 'Adjuntar imagen de ejemplo',
+      imageAttachedLabel: 'Imagen de ejemplo lista para enviar',
       teachBtn: 'Enseñar',
       overwhelmTip: (name) =>
-        `Tip: Si envías explicaciones muy largas de golpe, ${name} se puede abrumar. ¡Ve paso a paso!`,
+        `Tip: Puedes subir una imagen de ejemplo o explicar paso a paso para no abrumar a ${name}.`,
       examPassedBadge: '¡Examen Aprobado! Modo PRO',
       examFailedBadge: 'Aún falta reforzar',
       examScoreTitle: (score, total) => `Resultado: ${score} / ${total}`,
@@ -393,61 +343,34 @@ export const TRANSLATIONS: Record<Locale, LocaleDictionary> = {
       '。你的学徒只懂得你教给它的知识——如果你讲错了，它会陷入困惑；如果你讲透了，它将解锁PRO模式并通过考试。',
     quickDemoBtn: '一键快速演示',
     step1Title: '1. 选择并自定义你的学徒',
-    step2Title: '2. 选择今天要教授的课题',
-    loadingTopics: '正在从 Supabase 加载课程...',
+    step2Title: '2. 选择 3 大主题之一，再挑选子课题',
+    step2SubtopicsLabel: '该主题下的子课题：',
     sparksStartBefore: '开局免费获得 ',
     sparksStartBold: '30 灵感火花 ⚡',
     sparksStartMiddle: ' 可使用 ',
-    sparksToolsBold: '放大镜、灯泡与铁铲',
+    sparksToolsBold: '放大镜、灯泡、3个选项与铁铲',
     startTeachingBtn: (name) => `开始教导 ${name}！`,
     wakingApprentice: '正在唤醒学徒...',
     characters: {
-      alex: { name: 'Alex', role: '好奇的学徒' },
-      sani: { name: 'Sani', role: '认真的笔记达人' },
-      duck: { name: '小鸭', role: '无性别萌宠' },
+      alex: {
+        name: 'Alex',
+        role: '好奇的学徒',
+        pickMeLine: '选我吧！选我吧！我会成为你最棒的学生！',
+      },
+      sani: {
+        name: 'Sani',
+        role: '文学与科学爱好者',
+        pickMeLine: '选我吧！我超爱文学与科学，我会成为最棒的学徒！',
+      },
+      duck: {
+        name: '小鸭',
+        role: '无性别萌宠',
+        pickMeLine: '嘎！嘎！🦆',
+      },
     },
     colorLabel: (char, name) =>
       char === 'duck' ? '小鸭羽毛颜色' : `${name} 的肤色`,
-    difficulty: {
-      basico: '初级',
-      intermedio: '中级',
-      avanzado: '高级',
-    },
-    topicsBySlug: {
-      'recursividad-pila': {
-        title: '递归与调用栈 (Call Stack)',
-        category: '编程与逻辑',
-        description: '教会你的学徒函数如何安全地调用自身，而不会导致内存溢出 (Stack Overflow)。',
-        concepts: {
-          autollamada: '自我调用',
-          caso_base: '基准条件',
-          paso_recursivo: '递归步骤',
-          call_stack: '调用栈与栈溢出',
-        },
-      },
-      'busqueda-binaria-logaritmos': {
-        title: '二分查找与对数复杂度 O(log n)',
-        category: '算法与数学',
-        description: '解释如何通过不断折半利用以2为底的对数，在几步内搜索数千条数据。',
-        concepts: {
-          requisito_orden: '有序数据',
-          mitad_descarte: '折半排除',
-          logaritmo_base_2: '以2为底的对数关系',
-          comparacion_lineal: '相比 O(n) 的优势',
-        },
-      },
-      'memoria-valor-referencia': {
-        title: '内存：值传递 vs 引用传递',
-        category: '计算机架构',
-        description: '帮助学徒理解内存盒子与地址，以及为什么修改对象有时会改变原始数据。',
-        concepts: {
-          paso_valor: '按值传递',
-          paso_referencia: '按引用/指针传递',
-          stack_vs_heap: '基本类型 vs 对象',
-          efecto_secundario: '意外修改风险',
-        },
-      },
-    },
+    difficulty: { basico: '初级', intermedio: '中级', avanzado: '高级' },
     emotions: {
       aburrido: { label: '无聊', tagline: '正在等你开始讲解...' },
       miedoso: { label: '紧张', tagline: '因为还没学会而感到不安！' },
@@ -486,10 +409,12 @@ export const TRANSLATIONS: Record<Locale, LocaleDictionary> = {
       sparksDelta: '火花',
       takingNotes: (name) => `${name} 正在记笔记并思考...`,
       inputPlaceholder: (topicTitle, name) =>
-        `用你自己的话和例子向 ${name} 解释“${topicTitle}”...（按 Enter 发送）`,
+        `用你自己的话向 ${name} 解释“${topicTitle}”，或上传示例图片...`,
+      attachImageTitle: '上传示例图片',
+      imageAttachedLabel: '已添加示例图片',
       teachBtn: '教导',
       overwhelmTip: (name) =>
-        `提示：一次发送太长的文字会让 ${name} 感到吃力，请循序渐进！`,
+        `提示：你可以发送图片示例或循序渐进地讲解，避免让 ${name} 感到吃力！`,
       examPassedBadge: '考试通过！PRO 模式',
       examFailedBadge: '仍需巩固',
       examScoreTitle: (score, total) => `得分：${score} / ${total}`,
@@ -526,64 +451,34 @@ export const TRANSLATIONS: Record<Locale, LocaleDictionary> = {
       '। आपका शिष्य केवल वही जानता है जो आप समझाते हैं — गलती होने पर वह भ्रमित होता है; विषय समझाने पर PRO मोड खुलता है और वह परीक्षा पास करता है।',
     quickDemoBtn: '1-क्लिक त्वरित डेमो',
     step1Title: '1. अपना शिष्य चुनें और सजाएँ',
-    step2Title: '2. आज पढ़ाने के लिए विषय चुनें',
-    loadingTopics: 'Supabase से पाठ्यक्रम लोड हो रहा है...',
+    step2Title: '2. 3 मुख्य विषयों में से 1 चुनें, फिर उप-विषय चुनें',
+    step2SubtopicsLabel: 'इस विषय के उप-विषय:',
     sparksStartBefore: 'आपको शुरुआत में ',
     sparksStartBold: '30 स्पार्क्स ⚡',
     sparksStartMiddle: ' मुफ़्त मिलते हैं — ',
-    sparksToolsBold: 'आवर्धक, बल्ब और फावड़ा',
+    sparksToolsBold: 'आवर्धक, बल्ब, 3 विकल्प और फावड़ा',
     startTeachingBtn: (name) => `${name} को पढ़ाना शुरू करें!`,
     wakingApprentice: 'शिष्य को जगाया जा रहा है...',
     characters: {
-      alex: { name: 'Alex', role: 'जिज्ञासु शिक्षार्थी' },
-      sani: { name: 'Sani', role: 'मेहनती नोट्स लेने वाली' },
-      duck: { name: 'बत्तख', role: 'प्यारा शुभंकर' },
+      alex: {
+        name: 'Alex',
+        role: 'जिज्ञासु शिक्षार्थी',
+        pickMeLine: 'मुझे चुनें! मुझे चुनें! मैं आपका सबसे अच्छा छात्र बनूँगा!',
+      },
+      sani: {
+        name: 'Sani',
+        role: 'साहित्य और विज्ञान प्रेमी',
+        pickMeLine: 'मुझे चुनें! मुझे साहित्य और विज्ञान बहुत पसंद है — मैं सर्वश्रेष्ठ छात्रा बनूँगी!',
+      },
+      duck: {
+        name: 'बत्तख',
+        role: 'प्यारा शुभंकर',
+        pickMeLine: 'क्वैक! क्वैक! 🦆',
+      },
     },
     colorLabel: (char, name) =>
       char === 'duck' ? 'बत्तख के पंखों का रंग' : `${name} की त्वचा का रंग`,
-    difficulty: {
-      basico: 'आसान',
-      intermedio: 'मध्यम',
-      avanzado: 'कठिन',
-    },
-    topicsBySlug: {
-      'recursividad-pila': {
-        title: 'रिकर्शन और कॉल स्टैक (Call Stack)',
-        category: 'प्रोग्रामिंग और तर्क',
-        description:
-          'अपने शिष्य को सिखाएँ कि कोई फ़ंक्शन मेमोरी भरे बिना (Stack Overflow) खुद को कैसे कॉल करता है।',
-        concepts: {
-          autollamada: 'स्व-कॉल (Self-Call)',
-          caso_base: 'बेस केस (Base Case)',
-          paso_recursivo: 'रिकर्सिव चरण',
-          call_stack: 'कॉल स्टैक और स्टैक ओवरफ़्लो',
-        },
-      },
-      'busqueda-binaria-logaritmos': {
-        title: 'बाइनरी सर्च और O(log n) लॉगरिदम',
-        category: 'एल्गोरिदम और गणित',
-        description:
-          'समझाएँ कि सूची को आधा-आधा बाँटकर बेस-2 लॉगरिदम से हज़ारों डेटा कुछ ही कदमों में कैसे खोजे जाते हैं।',
-        concepts: {
-          requisito_orden: 'क्रमबद्ध डेटा (Sorted)',
-          mitad_descarte: 'आधा बाँटना और छोड़ना',
-          logaritmo_base_2: 'बेस-2 लॉगरिदम संबंध',
-          comparacion_lineal: 'O(n) से बेहतर गति',
-        },
-      },
-      'memoria-valor-referencia': {
-        title: 'मेमोरी: पास बाय वैल्यू बनाम रेफ़रेंस',
-        category: 'आर्किटेक्चर और डेटा',
-        description:
-          'समझाएँ कि ऑब्जेक्ट बदलने पर कभी-कभी मूल डेटा क्यों बदल जाता है।',
-        concepts: {
-          paso_valor: 'पास बाय वैल्यू',
-          paso_referencia: 'पास बाय रेफ़रेंस / पॉइंटर',
-          stack_vs_heap: 'प्रिमिटिव बनाम ऑब्जेक्ट',
-          efecto_secundario: 'म्यूटेशन जोखिम',
-        },
-      },
-    },
+    difficulty: { basico: 'आसान', intermedio: 'मध्यम', avanzado: 'कठिन' },
     emotions: {
       aburrido: { label: 'ऊबा हुआ', tagline: 'आपके समझाने का इंतज़ार कर रहा है...' },
       miedoso: { label: 'घबराया हुआ', tagline: 'विषय न आने से थोड़ा डरा हुआ!' },
@@ -622,10 +517,12 @@ export const TRANSLATIONS: Record<Locale, LocaleDictionary> = {
       sparksDelta: 'स्पार्क्स',
       takingNotes: (name) => `${name} नोट्स लिख रहा है और सोच रहा है...`,
       inputPlaceholder: (topicTitle, name) =>
-        `अपने शब्दों और उदाहरणों से ${name} को "${topicTitle}" समझाएँ... (भेजने के लिए Enter दबाएँ)`,
+        `अपने शब्दों में ${name} को "${topicTitle}" समझाएँ या उदाहरण चित्र जोड़ें...`,
+      attachImageTitle: 'उदाहरण चित्र संलग्न करें',
+      imageAttachedLabel: 'उदाहरण चित्र भेजने के लिए तैयार',
       teachBtn: 'सिखाएँ',
       overwhelmTip: (name) =>
-        `सुझाव: एक साथ बहुत लंबा पाठ भेजने से ${name} घबरा सकता है। धीरे-धीरे समझाएँ!`,
+        `सुझाव: आप उदाहरण चित्र भेज सकते हैं या धीरे-धीरे समझा सकते हैं ताकि ${name} घबराए नहीं!`,
       examPassedBadge: 'परीक्षा पास! PRO मोड',
       examFailedBadge: 'और अभ्यास ज़रूरी है',
       examScoreTitle: (score, total) => `अंक: ${score} / ${total}`,
@@ -663,64 +560,34 @@ export const TRANSLATIONS: Record<Locale, LocaleDictionary> = {
       '. Votre apprenti ne sait que ce que vous lui expliquez — en cas d’erreur, il est confus ; si vous maîtrisez le sujet, il débloque le Mode PRO et réussit l’examen.',
     quickDemoBtn: 'Démo Rapide en 1 Clic',
     step1Title: '1. Choisissez et personnalisez votre apprenti',
-    step2Title: '2. Sélectionnez le sujet à enseigner',
-    loadingTopics: 'Chargement du programme vérifié depuis Supabase...',
+    step2Title: '2. Choisissez 1 des 3 thèmes puis son sous-sujet',
+    step2SubtopicsLabel: 'Sous-sujets de ce thème :',
     sparksStartBefore: 'Vous démarrez avec ',
     sparksStartBold: '30 Étincelles ⚡',
     sparksStartMiddle: ' offertes pour utiliser ',
-    sparksToolsBold: 'Loupe, Ampoule et Pelle',
+    sparksToolsBold: 'Loupe, Ampoule, 3 Options et Pelle',
     startTeachingBtn: (name) => `Commencer à enseigner à ${name} !`,
     wakingApprentice: "Réveil de l'apprenti...",
     characters: {
-      alex: { name: 'Alex', role: 'Apprenti curieux' },
-      sani: { name: 'Sani', role: 'Apprentie appliquée' },
-      duck: { name: 'Canard', role: 'Mascotte neutre' },
+      alex: {
+        name: 'Alex',
+        role: 'Apprenti curieux',
+        pickMeLine: 'Choisis-moi ! Choisis-moi ! Je serai ton meilleur élève !',
+      },
+      sani: {
+        name: 'Sani',
+        role: 'Passionnée de littérature & science',
+        pickMeLine: "Choisis-moi ! J'adore la littérature et la science, je serai ton meilleur élève !",
+      },
+      duck: {
+        name: 'Canard',
+        role: 'Mascotte neutre',
+        pickMeLine: 'Coin ! Coin ! 🦆',
+      },
     },
     colorLabel: (char, name) =>
       char === 'duck' ? 'Couleur du plumage du Canard' : `Teint de peau de ${name}`,
-    difficulty: {
-      basico: 'Débutant',
-      intermedio: 'Intermédiaire',
-      avanzado: 'Avancé',
-    },
-    topicsBySlug: {
-      'recursividad-pila': {
-        title: "Récursivité et Pile d'Appels (Call Stack)",
-        category: 'Programmation & Logique',
-        description:
-          "Apprenez à votre élève comment une fonction s'appelle elle-même sans saturer la mémoire (Stack Overflow).",
-        concepts: {
-          autollamada: 'Auto-appel',
-          caso_base: 'Cas de Base',
-          paso_recursivo: 'Étape Récursive',
-          call_stack: "Pile d'Appels & Stack Overflow",
-        },
-      },
-      'busqueda-binaria-logaritmos': {
-        title: 'Recherche Binaire et Logarithmes O(log n)',
-        category: 'Algorithmes & Maths',
-        description:
-          'Expliquez comment diviser un problème par deux utilise les logarithmes en base 2 pour chercher rapidement.',
-        concepts: {
-          requisito_orden: 'Données Triées',
-          mitad_descarte: 'Diviser et Écarter',
-          logaritmo_base_2: 'Logarithme Base 2',
-          comparacion_lineal: 'Avantage face à O(n)',
-        },
-      },
-      'memoria-valor-referencia': {
-        title: 'Mémoire : Passage par Valeur vs Référence',
-        category: 'Architecture & Données',
-        description:
-          'Aidez votre apprenti à comprendre les cases mémoire et pourquoi modifier un objet change parfois l’original.',
-        concepts: {
-          paso_valor: 'Passage par Valeur',
-          paso_referencia: 'Passage par Référence / Pointeur',
-          stack_vs_heap: 'Primitives vs Objets',
-          efecto_secundario: 'Risque de Mutation',
-        },
-      },
-    },
+    difficulty: { basico: 'Débutant', intermedio: 'Intermédiaire', avanzado: 'Avancé' },
     emotions: {
       aburrido: { label: 'Ennuyé', tagline: 'Attend que vous commenciez à expliquer...' },
       miedoso: { label: 'Nerveux', tagline: 'Stressé de ne pas maîtriser le sujet !' },
@@ -759,10 +626,12 @@ export const TRANSLATIONS: Record<Locale, LocaleDictionary> = {
       sparksDelta: 'Étincelles',
       takingNotes: (name) => `${name} prend des notes et réfléchit...`,
       inputPlaceholder: (topicTitle, name) =>
-        `Expliquez "${topicTitle}" à ${name} avec vos propres mots et exemples... (Entrée pour envoyer)`,
+        `Expliquez "${topicTitle}" à ${name} avec vos mots ou joignez une image d'exemple...`,
+      attachImageTitle: "Joindre une image d'exemple",
+      imageAttachedLabel: "Image d'exemple prête à envoyer",
       teachBtn: 'Enseigner',
       overwhelmTip: (name) =>
-        `Astuce : Envoyer un pavé de texte d'un coup peut submerger ${name}. Allez-y étape par étape !`,
+        `Astuce : Vous pouvez joindre une image d'exemple ou avancer étape par étape pour ne pas submerger ${name} !`,
       examPassedBadge: 'Examen Réussi ! Mode PRO',
       examFailedBadge: 'À renforcer',
       examScoreTitle: (score, total) => `Score : ${score} / ${total}`,
@@ -800,7 +669,8 @@ export function getLocalizedTopicTitle(
   fallbackTitle: string,
   locale: Locale
 ): string {
-  return TRANSLATIONS[locale]?.topicsBySlug[slug]?.title || fallbackTitle;
+  const sub = getSubtopicBySlug(slug);
+  return sub?.localized[locale]?.title || fallbackTitle;
 }
 
 export function getLocalizedGreeting(
@@ -810,28 +680,28 @@ export function getLocalizedGreeting(
 ): string {
   const greetings: Record<Locale, Record<AvatarCharacter, string>> = {
     en: {
-      duck: `*yawns and flaps a tiny wing* Quack... "${topicTitle}"? That sounds super long and I don't get any of it yet. Explain it to me in your own words from scratch, please!`,
+      duck: `*yawns and flaps a tiny wing* Quack... "${topicTitle}"? That sounds super interesting and I don't know anything about it yet. Explain it to me in your own words from scratch, please!`,
       sani: `*rests her chin on a blank notebook* Whew, today is "${topicTitle}" and my mind is totally blank... Can you explain it in your own words? I promise to take good notes!`,
       alex: `*stares bored at the ceiling* Honestly, I have zero clue how "${topicTitle}" works. Can you teach me from scratch?`,
     },
     es: {
-      duck: `*bosteza y agita una alita* Cuac... ¿"${topicTitle}"? Suena larguísimo y no entiendo nada todavía. ¡Explícamelo con tus palabras desde cero, porfa!`,
+      duck: `*bosteza y agita una alita* Cuac... ¿"${topicTitle}"? Suena interesante y no sé nada todavía. ¡Explícamelo con tus palabras desde cero, porfa!`,
       sani: `*apoya la cabeza en su libreta vacía* Uff, hoy toca "${topicTitle}" y tengo la mente en blanco... ¿Me lo explicas con tus propias palabras? Prometo tomar apuntes.`,
       alex: `*mira al techo aburrido* Oye, sinceramente no entiendo nada de "${topicTitle}". ¿Me enseñas tú cómo funciona desde cero?`,
     },
     zh: {
-      duck: `*打了个哈欠，扑腾了一下小翅膀* 嘎……“${topicTitle}”？听起来好长呀，我还完全不懂呢。快用你自己的话从头教教我吧！`,
+      duck: `*打了个哈欠，扑腾了一下小翅膀* 嘎……“${topicTitle}”？听起来很有趣，我还完全不懂呢。快用你自己的话从头教教我吧！`,
       sani: `*把下巴靠在空白笔记本上* 呼，今天要学“${topicTitle}”，我脑子里还是一片空白……你能用自己的话讲给我听吗？我保证认真记笔记！`,
       alex: `*无聊地盯着天花板* 嗨，说实话我对“${topicTitle}”一窍不通。你能从零开始教我它是怎么回事吗？`,
     },
     hi: {
-      duck: `*जम्हाई लेता है और छोटा पंख फड़फड़ाता है* क्वैक... "${topicTitle}"? यह तो बहुत बड़ा नाम है और मुझे अभी कुछ नहीं आता। कृपया मुझे शुरू से अपने शब्दों में समझाओ!`,
-      sani: `*खाली नोटबुक पर ठोड़ी टिकाकर* उफ़, आज "${topicTitle}" सीखना है और मेरा दिमाग़ बिल्कुल खाली है... क्या आप अपने शब्दों में समझाएँगे? मैं पक्का नोट्स लिखूँगी!`,
+      duck: `*जम्हाई लेता है और छोटा पंख फड़फड़ाता है* क्वैक... "${topicTitle}"? मुझे अभी इसके बारे में कुछ नहीं आता। कृपया मुझे शुरू से अपने शब्दों में समझाओ!`,
+      sani: `*खाली नोटबुक पर ठोड़ी टिकाकर* उफ़, आज "${topicTitle}" सीखना है और मेरा दिमाग़ खाली है... क्या आप अपने शब्दों में समझाएँगे? मैं पक्का नोट्स लिखूँगी!`,
       alex: `*ऊबकर छत की ओर देखते हुए* सच कहूँ तो मुझे "${topicTitle}" बिल्कुल समझ नहीं आता। क्या तुम मुझे शुरू से सिखाओगे?`,
     },
     fr: {
-      duck: `*bâille et bat d'une petite aile* Coin... "${topicTitle}" ? Ça a l'air super long et je n'y comprends rien encore. Explique-moi avec tes propres mots depuis le début, s'il te plaît !`,
-      sani: `*pose son menton sur son cahier vide* Ouf, aujourd'hui c'est "${topicTitle}" et j'ai l'esprit complètement vide... Tu me l'expliques avec tes mots ? Promis, je prends des notes !`,
+      duck: `*bâille et bat d'une petite aile* Coin... "${topicTitle}" ? Ça a l'air super intéressant et je n'y connais rien encore. Explique-moi avec tes mots depuis le début !`,
+      sani: `*pose son menton sur son cahier vide* Ouf, aujourd'hui c'est "${topicTitle}" et j'ai l'esprit vide... Tu me l'expliques avec tes mots ? Promis, je prends des notes !`,
       alex: `*regarde le plafond d'un air ennuyé* Franchement, je ne comprends rien à "${topicTitle}". Tu m'apprends comment ça marche depuis zéro ?`,
     },
   };

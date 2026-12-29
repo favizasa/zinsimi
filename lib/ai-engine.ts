@@ -1,6 +1,7 @@
 import { generateText } from 'ai';
 import { google } from '@ai-sdk/google';
 import { z } from 'zod';
+import { getSubtopicBySlug, type CurriculumSubtopic } from './curriculum';
 import {
   getLocalizedGreeting,
   getLocalizedTopicTitle,
@@ -11,7 +12,6 @@ import type {
   AvatarCharacter,
   AvatarEmotion,
   Locale,
-  Topic,
 } from './types';
 
 const MODEL_NAME = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
@@ -133,7 +133,7 @@ const CHARACTER_PROFILES: Record<
   alex: {
     name: 'Alex',
     style:
-      'Curious, sharp anime-style CS student ("Oh, I see how that connects!", "Wait—what happens if...").',
+      'Curious, sharp anime-style student ("Oh, I see how that connects!", "Wait—what happens if...").',
   },
   sani: {
     name: 'Sani',
@@ -156,30 +156,38 @@ export function getInitialGreeting(
 }
 
 /**
- * AGENT 1: HIDDEN EVALUATOR (Expert Ground-Truth Judge)
+ * AGENT 1: HIDDEN EVALUATOR (Supports text + optional example image)
  */
 export async function runHiddenEvaluator(params: {
-  topic: Topic;
+  subtopic: CurriculumSubtopic;
   userMessage: string;
+  imageDataUrl?: string;
   currentBeliefs: AvatarBelief[];
   recentHistory: { role: string; content: string }[];
   locale?: Locale;
 }): Promise<EvaluatorResult> {
-  const { topic, userMessage, currentBeliefs, recentHistory, locale = 'en' } =
-    params;
+  const {
+    subtopic,
+    userMessage,
+    imageDataUrl,
+    currentBeliefs,
+    recentHistory,
+    locale = 'en',
+  } = params;
   const targetLang = LANGUAGE_NAMES[locale];
+  const topicTitle = subtopic.localized.en.title;
 
   const prompt = `You are the EXPERT HIDDEN EVALUATOR AGENT of ZinSimi (a Protégé-Effect learning game).
-You possess complete computer science mastery of "${topic.title}". Compare the student's explanation (which may be in ${targetLang} or any language, using everyday analogies or technical terms) against the VERIFIED GROUND TRUTH and return ONLY a valid JSON object.
+Compare the student's explanation (and any attached diagram/example image) against the VERIFIED GROUND TRUTH of "${topicTitle}" and return ONLY a valid JSON object.
 
 IMPORTANT LANGUAGE RULE: Write "belief_text", "misconception_note", and "evaluator_note" strictly in ${targetLang}.
 
-TOPIC: ${topic.title}
+TOPIC: ${topicTitle}
 VERIFIED CONCEPTS (use these exact concept_key values):
-${JSON.stringify(topic.concepts, null, 2)}
+${JSON.stringify(subtopic.concepts, null, 2)}
 
 KNOWN COMMON MISCONCEPTIONS:
-${JSON.stringify(topic.common_misconceptions || [], null, 2)}
+${JSON.stringify(subtopic.common_misconceptions || [], null, 2)}
 
 CURRENT AVATAR MEMORY:
 ${JSON.stringify(
@@ -197,14 +205,14 @@ ${recentHistory.slice(-6).map((m) => `${m.role}: ${m.content}`).join('\n')}
 
 NEW STUDENT EXPLANATION:
 """
-${userMessage}
+${userMessage || '(The student shared an example image to illustrate the concept.)'}
 """
 
 EVALUATION RULES:
-1. Be smart and fair: if the student explains 1 or more concepts accurately (even via real-world metaphors like Russian dolls, stack of plates, dictionary search, or photocopies vs shared links), recognize the underlying CS concept, add them to "beliefs" with the exact "concept_key", is_correct: true, misconception_note: null. Use intelligence_delta between 20 and 45 (higher when multiple concepts are clearly connected), confusion_delta between -10 and -25, sparks_earned between 15 and 30, explanation_quality: "good" or "excellent".
-2. If the student teaches something FALSE or contradictory, store it in "beliefs" with is_correct: false, summarize the false belief in "belief_text" (in ${targetLang}) and explain the exact technical truth in "misconception_note" (in ${targetLang}). Use intelligence_delta between -5 and -15, confusion_delta between 20 and 35, sparks_earned: 0, explanation_quality: "wrong".
+1. Be smart and fair: if the student explains 1 or more concepts accurately (via text, everyday analogies, or a helpful example image), add them to "beliefs" with their exact "concept_key", is_correct: true, misconception_note: null. Use intelligence_delta between 20 and 45, confusion_delta between -10 and -25, sparks_earned between 15 and 30, explanation_quality: "good" or "excellent".
+2. If the student teaches something FALSE or contradictory, store it in "beliefs" with is_correct: false, summarize the false belief in "belief_text" (in ${targetLang}) and explain the exact truth in "misconception_note" (in ${targetLang}). Use intelligence_delta between -5 and -15, confusion_delta between 20 and 35, sparks_earned: 0, explanation_quality: "wrong".
 3. If the student CORRECTS a previous misconception in memory, overwrite that same "concept_key" with is_correct: true, misconception_note: null, intelligence_delta: 25, confusion_delta: -25, sparks_earned: 20, explanation_quality: "excellent".
-4. Set is_overwhelming: true only if the message exceeds 600 characters of dense unstructured text.
+4. Set is_overwhelming: true only if the text message exceeds 600 characters of dense unstructured text.
 5. If it is just a greeting or off-topic: beliefs: [], intelligence_delta: 0, confusion_delta: 0, sparks_earned: 0, explanation_quality: "off_topic".
 
 Return ONLY this JSON:
@@ -230,7 +238,17 @@ Return ONLY this JSON:
     const result = await generateText({
       model: google(MODEL_NAME),
       temperature: 0.1,
-      prompt,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: prompt },
+            ...(imageDataUrl
+              ? [{ type: 'image' as const, image: imageDataUrl }]
+              : []),
+          ],
+        },
+      ],
     });
     rawText = result.text;
 
@@ -251,7 +269,7 @@ Return ONLY this JSON:
 }
 
 /**
- * AGENT 2: ANIME APPRENTICE (Reads ONLY avatar_beliefs, grows smarter as beliefs grow)
+ * AGENT 2: ANIME APPRENTICE (Outputs *thought/action* first, then clean spoken dialogue)
  */
 export async function runApprenticeAgent(params: {
   character: AvatarCharacter;
@@ -262,6 +280,7 @@ export async function runApprenticeAgent(params: {
   beliefs: AvatarBelief[];
   recentHistory: { role: string; content: string }[];
   userMessage: string;
+  imageDataUrl?: string;
   isOverwhelming: boolean;
   locale?: Locale;
 }): Promise<string> {
@@ -274,6 +293,7 @@ export async function runApprenticeAgent(params: {
     beliefs,
     recentHistory,
     userMessage,
+    imageDataUrl,
     isOverwhelming,
     locale = 'en',
   } = params;
@@ -299,21 +319,12 @@ ${
         .join('\n')
 }
 
-UNBREAKABLE RULES:
-1. NEVER invent or recite computer science facts that are NOT in YOUR CURRENT MEMORY. Never lecture the user or spoil the answer.
-2. However, be a SHARP, engaging learner: connect the ideas already inside YOUR CURRENT MEMORY and ask an insightful follow-up question that nudges the user to explain the next piece (e.g., edge cases, memory cost, speed, or why a rule is needed).
-3. If the user taught you something wrong (and it is in your memory), believe it literally and trace its absurd logical consequence so the user spots their own mistake!
-4. Match your tone to your current emotion (${emotion}):
-   - aburrido: unmotivated, ask to start simple.
-   - miedoso: nervous about the exam or tough topic.
-   - abrumado: dizzy from too much text at once, ask to go step by step.
-   - confundido: tangled up in funny "silly" mode.
-   - pensativo: ask a sharp clarifying question to verify your understanding.
-   - aprendiendo: excited, synthesizing what you just learned and asking what happens next.
-   - kawaii: super happy about how crystal-clear their teaching is.
-   - erudito: articulate and analytical, asking a deeper edge-case question.
-   - inteligente_pro: confident PRO mode (pushing up anime glasses), summarizing your mastery and ready to ace the exam.
-5. Reply strictly in ${targetLang}, maximum 3 to 4 crisp, lively lines (game dialogue style, with a brief action in asterisks like *takes notes* or *adjusts glasses*).
+FORMAT & UNBREAKABLE RULES:
+1. Start your reply with ONE short inner thought or physical action wrapped in single asterisks on the first line (e.g., *stares thoughtfully at the diagram* or *scribbles notes eagerly*), followed by 2 to 3 crisp spoken sentences in ${targetLang}. Do NOT put asterisks inside the spoken sentences!
+2. NEVER invent or recite facts that are NOT in YOUR CURRENT MEMORY. Never lecture the user or spoil the answer.
+3. Connect the ideas already inside YOUR CURRENT MEMORY and ask an insightful follow-up question nudging the user to explain the next piece. If the user shared an image, react to what you see in that example image!
+4. If the user taught you something wrong (and it is in your memory), believe it literally and trace its funny logical consequence so the user spots their own mistake!
+5. Match your tone to your current emotion (${emotion}) strictly in ${targetLang}.
 ${isOverwhelming ? `NOTE: The user sent too much text at once; react overwhelmed in ${targetLang} asking to slow down.` : ''}`;
 
   const conversationText = recentHistory
@@ -321,11 +332,25 @@ ${isOverwhelming ? `NOTE: The user sent too much text at once; react overwhelmed
     .map((m) => `${m.role === 'user' ? 'Student' : profile.name}: ${m.content}`)
     .join('\n');
 
+  const promptText = `${conversationText}\nStudent: ${
+    userMessage || '[Sent an example image]'
+  }\n${profile.name}:`;
+
   const { text } = await generateText({
     model: google(MODEL_NAME),
     temperature: 0.72,
     system: systemPrompt,
-    prompt: `${conversationText}\nStudent: ${userMessage}\n${profile.name}:`,
+    messages: [
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: promptText },
+          ...(imageDataUrl
+            ? [{ type: 'image' as const, image: imageDataUrl }]
+            : []),
+        ],
+      },
+    ],
   });
 
   return text.trim();
@@ -335,36 +360,40 @@ ${isOverwhelming ? `NOTE: The user sent too much text at once; react overwhelmed
  * POWER: 3 GUIDED TEACHING ALTERNATIVES (15 Sparks)
  */
 export async function generateTeachingOptions(params: {
-  topic: Topic;
+  subtopic: CurriculumSubtopic;
   beliefs: AvatarBelief[];
   locale?: Locale;
 }): Promise<TeachingOption[]> {
-  const { topic, beliefs, locale = 'en' } = params;
+  const { subtopic, beliefs, locale = 'en' } = params;
   const targetLang = LANGUAGE_NAMES[locale];
-  const localizedTitle = getLocalizedTopicTitle(topic.slug, topic.title, locale);
+  const localizedTitle = getLocalizedTopicTitle(
+    subtopic.slug,
+    subtopic.localized.en.title,
+    locale
+  );
 
-  const prompt = `You are an expert Computer Science tutor helping a player in ZinSimi teach their apprentice about "${localizedTitle}".
+  const prompt = `You are an expert tutor helping a player in ZinSimi teach their apprentice about "${localizedTitle}".
 Generate 3 distinct, ready-to-send explanation cards strictly in ${targetLang} targeting the next missing or misunderstood concept.
 
 VERIFIED CONCEPTS:
-${JSON.stringify(topic.concepts, null, 2)}
+${JSON.stringify(subtopic.concepts, null, 2)}
 
 CURRENT APPRENTICE MEMORY:
 ${JSON.stringify(beliefs, null, 2)}
 
 RULES:
 - Write ALL text ("tag" and "text") strictly in ${targetLang}.
-- Option 1 ("Analogy" / "Analogía"): A clear, intuitive 2-sentence explanation using a real-world analogy.
-- Option 2 ("Direct" / "Directo"): A crisp, accurate 2-sentence technical explanation.
-- Option 3 ("Deep Dive" / "Pro"): A 2-sentence explanation connecting the concept to memory, edge cases, or efficiency.
-- Keep each "text" under 260 characters so it does not overwhelm the apprentice.
+- Option 1 ("Analogy"): A clear, intuitive 2-sentence explanation using a real-world analogy.
+- Option 2 ("Direct"): A crisp, accurate 2-sentence explanation.
+- Option 3 ("Deep Dive"): A 2-sentence explanation connecting the concept to edge cases or real impact.
+- Keep each "text" under 250 characters so it does not overwhelm the apprentice.
 
 Return ONLY this JSON:
 {
   "options": [
     { "id": "opt1", "tag": "Analogy", "text": "..." },
     { "id": "opt2", "tag": "Direct", "text": "..." },
-    { "id": "opt3", "tag": "Pro", "text": "..." }
+    { "id": "opt3", "tag": "Deep Dive", "text": "..." }
   ]
 }`;
 
@@ -379,9 +408,9 @@ Return ONLY this JSON:
   } catch (error) {
     console.error('Error generating 3 options:', error);
     const missing =
-      topic.concepts.find(
+      subtopic.concepts.find(
         (c) => !beliefs.some((b) => b.concept_key === c.key && b.is_correct)
-      ) || topic.concepts[0];
+      ) || subtopic.concepts[0];
     return [
       {
         id: 'opt1',
@@ -397,15 +426,19 @@ Return ONLY this JSON:
  */
 export async function runExamPipeline(params: {
   character: AvatarCharacter;
-  topic: Topic;
+  subtopic: CurriculumSubtopic;
   beliefs: AvatarBelief[];
   locale?: Locale;
 }): Promise<ExamPipelineResult> {
-  const { character, topic, beliefs, locale = 'en' } = params;
+  const { character, subtopic, beliefs, locale = 'en' } = params;
   const profile = CHARACTER_PROFILES[character];
-  const questions = topic.exam_questions || [];
+  const questions = subtopic.exam_questions || [];
   const targetLang = LANGUAGE_NAMES[locale];
-  const localizedTitle = getLocalizedTopicTitle(topic.slug, topic.title, locale);
+  const localizedTitle = getLocalizedTopicTitle(
+    subtopic.slug,
+    subtopic.localized.en.title,
+    locale
+  );
 
   const prompt = `Simulate and grade ZinSimi's final exam in TWO strict phases and return ONLY a valid JSON object.
 
@@ -424,7 +457,7 @@ ${
 }
 
 PHASE B — VERIFIED GROUND TRUTH (ONLY FOR THE TEACHER TO GRADE):
-${JSON.stringify(topic.concepts, null, 2)}
+${JSON.stringify(subtopic.concepts, null, 2)}
 
 EXAM QUESTIONS (translate each question naturally into ${targetLang}):
 ${JSON.stringify(questions, null, 2)}
@@ -433,7 +466,7 @@ CRITICAL RULES:
 1. For each question, write "avatar_answer" in first person as ${profile.name} in ${targetLang}, using EXCLUSIVELY the memory from PHASE A.
    - If a concept is NOT in the character's memory, honestly say your tutor hasn't explained it yet (and set is_correct: false).
    - If a misconception was taught, ${profile.name} must confidently repeat that misconception on the exam (and set is_correct: false).
-2. In "feedback" (in ${targetLang}), give an insightful, expert explanation to the human student about why their apprentice passed or missed that question.
+2. In "feedback" (in ${targetLang}), give an insightful explanation to the human student about why their apprentice passed or missed that question.
 3. In "summary" (in ${targetLang}), write an encouraging, concrete 2-sentence summary of what the student taught well and what to reinforce.
 
 Return ONLY this JSON:
@@ -474,3 +507,5 @@ Return ONLY this JSON:
     };
   }
 }
+
+export { getSubtopicBySlug };

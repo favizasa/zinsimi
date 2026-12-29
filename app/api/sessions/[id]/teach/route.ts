@@ -4,16 +4,23 @@ import { supabase } from '@/lib/supabase';
 import {
   clampScore,
   computeNextEmotion,
+  getSubtopicBySlug,
   runApprenticeAgent,
   runHiddenEvaluator,
 } from '@/lib/ai-engine';
 import { getLocalizedTopicTitle } from '@/lib/i18n';
-import type { AvatarBelief, Topic } from '@/lib/types';
+import type { AvatarBelief } from '@/lib/types';
 
-const teachBodySchema = z.object({
-  message: z.string().trim().min(1).max(2000),
-  locale: z.enum(['en', 'es', 'zh', 'hi', 'fr']).default('en'),
-});
+const teachBodySchema = z
+  .object({
+    message: z.string().trim().max(2000).default(''),
+    imageDataUrl: z.string().max(1_500_000).optional(),
+    subtopicSlug: z.string().default('recursividad-pila'),
+    locale: z.enum(['en', 'es', 'zh', 'hi', 'fr']).default('en'),
+  })
+  .refine((d) => d.message.length > 0 || Boolean(d.imageDataUrl), {
+    message: 'Provide a text explanation or an example image',
+  });
 
 export async function POST(
   request: Request,
@@ -31,7 +38,8 @@ export async function POST(
       );
     }
 
-    const { message: userMessage, locale } = parsed.data;
+    const { message: userMessage, imageDataUrl, subtopicSlug, locale } =
+      parsed.data;
 
     const { data: session, error: sessionError } = await supabase
       .from('sessions')
@@ -43,9 +51,8 @@ export async function POST(
       return NextResponse.json({ error: 'Session not found' }, { status: 404 });
     }
 
-    const [{ data: topic }, { data: currentBeliefs }, { data: recentMessages }] =
+    const [{ data: currentBeliefs }, { data: recentMessages }] =
       await Promise.all([
-        supabase.from('topics').select('*').eq('id', session.topic_id).single(),
         supabase.from('avatar_beliefs').select('*').eq('session_id', sessionId),
         supabase
           .from('messages')
@@ -55,27 +62,26 @@ export async function POST(
           .limit(12),
       ]);
 
-    if (!topic) {
-      return NextResponse.json({ error: 'Topic not found' }, { status: 404 });
-    }
+    const subtopic = getSubtopicBySlug(subtopicSlug);
 
     await supabase.from('messages').insert({
       session_id: sessionId,
       role: 'user',
-      content: userMessage,
+      content:
+        userMessage ||
+        (imageDataUrl ? '[Example image shared]' : 'Explanation'),
     });
 
     const evaluation = await runHiddenEvaluator({
-      topic: topic as Topic,
+      subtopic,
       userMessage,
+      imageDataUrl,
       currentBeliefs: (currentBeliefs || []) as AvatarBelief[],
       recentHistory: recentMessages || [],
       locale,
     });
 
-    const validKeys = new Set(
-      ((topic as Topic).concepts || []).map((c) => c.key)
-    );
+    const validKeys = new Set(subtopic.concepts.map((c) => c.key));
 
     for (const belief of evaluation.beliefs) {
       const normalizedKey = validKeys.has(belief.concept_key)
@@ -125,7 +131,11 @@ export async function POST(
       quality: evaluation.explanation_quality,
     });
 
-    const localizedTitle = getLocalizedTopicTitle(topic.slug, topic.title, locale);
+    const localizedTitle = getLocalizedTopicTitle(
+      subtopic.slug,
+      subtopic.localized.en.title,
+      locale
+    );
 
     const apprenticeReply = await runApprenticeAgent({
       character: session.avatar_character,
@@ -136,6 +146,7 @@ export async function POST(
       beliefs: beliefsList,
       recentHistory: recentMessages || [],
       userMessage,
+      imageDataUrl,
       isOverwhelming: evaluation.is_overwhelming,
       locale,
     });

@@ -4,12 +4,16 @@ import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Bell,
+  BookOpen,
   Brain,
   Cat,
   CheckCircle2,
+  Code2,
   Flame,
+  FlaskConical,
   Globe,
   GraduationCap,
+  ImagePlus,
   Lightbulb,
   ListChecks,
   Loader2,
@@ -28,10 +32,17 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import AnimeAvatar, {
+  StageSceneLayer,
   type AvatarAccessory,
-  type AvatarEmote,
+  type SceneTheme,
 } from './AnimeAvatar';
 import TopicVisualizer from './TopicVisualizer';
+import {
+  CURRICULUM_SUBTOPICS,
+  getSubtopicBySlug,
+  MAIN_THEMES,
+  type MainThemeId,
+} from '@/lib/curriculum';
 import { SUPPORTED_LOCALES, TRANSLATIONS } from '@/lib/i18n';
 import { lofiPlayer } from '@/lib/lofi-audio';
 import type {
@@ -39,15 +50,13 @@ import type {
   AvatarEmotion,
   GameSession,
   Locale,
-  Topic,
 } from '@/lib/types';
-
-type SceneTheme = 'space' | 'cats' | 'study';
 
 interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
+  imagePreview?: string;
   emotion_after?: AvatarEmotion | null;
   delta?: {
     intelligence: number;
@@ -159,10 +168,6 @@ const EXTRA_LABELS: Record<
     sceneStudy: string;
     musicOn: string;
     musicOff: string;
-    emoteWave: string;
-    emoteCheer: string;
-    emotePonder: string;
-    emoteFlex: string;
   }
 > = {
   en: {
@@ -179,10 +184,6 @@ const EXTRA_LABELS: Record<
     sceneStudy: 'Cyber Study',
     musicOn: 'Lo-Fi On',
     musicOff: 'Lo-Fi Music',
-    emoteWave: '👋 Wave',
-    emoteCheer: '🎉 Cheer',
-    emotePonder: '🤔 Ponder',
-    emoteFlex: '😎 PRO Pose',
   },
   es: {
     optionsName: '3 Opciones',
@@ -198,10 +199,6 @@ const EXTRA_LABELS: Record<
     sceneStudy: 'Estudio',
     musicOn: 'Lo-Fi Activo',
     musicOff: 'Música Lo-Fi',
-    emoteWave: '👋 Saludar',
-    emoteCheer: '🎉 Celebrar',
-    emotePonder: '🤔 Pensar',
-    emoteFlex: '😎 Modo PRO',
   },
   zh: {
     optionsName: '3个选项',
@@ -217,10 +214,6 @@ const EXTRA_LABELS: Record<
     sceneStudy: '赛博书房',
     musicOn: '音乐播放中',
     musicOff: '轻音乐',
-    emoteWave: '👋 挥手',
-    emoteCheer: '🎉 欢呼',
-    emotePonder: '🤔 思考',
-    emoteFlex: '😎 PRO姿势',
   },
   hi: {
     optionsName: '3 विकल्प',
@@ -236,10 +229,6 @@ const EXTRA_LABELS: Record<
     sceneStudy: 'साइबर स्टडी',
     musicOn: 'लो-फ़ाई चालू',
     musicOff: 'संगीत',
-    emoteWave: '👋 नमस्ते',
-    emoteCheer: '🎉 जश्न',
-    emotePonder: '🤔 सोच',
-    emoteFlex: '😎 PRO पोज़',
   },
   fr: {
     optionsName: '3 Options',
@@ -255,112 +244,44 @@ const EXTRA_LABELS: Record<
     sceneStudy: 'Studio',
     musicOn: 'Lo-Fi Actif',
     musicOff: 'Musique Lo-Fi',
-    emoteWave: '👋 Coucou',
-    emoteCheer: '🎉 Bravo',
-    emotePonder: '🤔 Réfléchir',
-    emoteFlex: '😎 Pose PRO',
   },
 };
 
-function AnimatedBackdrop({ scene }: { scene: SceneTheme }) {
-  if (scene === 'space') {
-    return (
-      <div className="pointer-events-none fixed inset-0 overflow-hidden bg-[radial-gradient(ellipse_at_top,#1e1b4b_0%,#090d16_55%,#030712_100%)]">
-        {/* Nebulosas suaves */}
-        <div className="absolute -top-24 left-1/4 h-96 w-96 rounded-full bg-indigo-600/20 blur-3xl" />
-        <div className="absolute bottom-10 right-1/4 h-80 w-80 rounded-full bg-fuchsia-600/15 blur-3xl" />
-        {/* Estrellas parpadeantes */}
-        {[
-          { top: '8%', left: '12%', s: 3, d: 2.2 },
-          { top: '18%', left: '78%', s: 4, d: 3.1 },
-          { top: '34%', left: '25%', s: 2.5, d: 2.6 },
-          { top: '48%', left: '88%', s: 3.5, d: 1.9 },
-          { top: '68%', left: '14%', s: 3, d: 2.8 },
-          { top: '76%', left: '66%', s: 4, d: 3.4 },
-          { top: '22%', left: '46%', s: 2.5, d: 2.1 },
-          { top: '86%', left: '38%', s: 3, d: 2.5 },
-        ].map((star, i) => (
-          <motion.div
-            key={i}
-            className="absolute rounded-full bg-white"
-            style={{
-              top: star.top,
-              left: star.left,
-              width: star.s,
-              height: star.s,
-            }}
-            animate={{ opacity: [0.2, 1, 0.2], scale: [0.8, 1.4, 0.8] }}
-            transition={{ duration: star.d, repeat: Infinity, ease: 'easeInOut' }}
-          />
-        ))}
-        {/* Planeta decorativo flotante */}
-        <motion.div
-          animate={{ y: [0, -14, 0], rotate: [0, 4, 0] }}
-          transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut' }}
-          className="absolute right-10 top-24 hidden opacity-35 lg:block"
-        >
-          <svg width="90" height="90" viewBox="0 0 90 90">
-            <circle cx="45" cy="45" r="24" fill="#38bdf8" />
-            <ellipse
-              cx="45"
-              cy="45"
-              rx="40"
-              ry="10"
-              fill="none"
-              stroke="#fde047"
-              strokeWidth="3"
-              transform="rotate(-18 45 45)"
-            />
-          </svg>
-        </motion.div>
-      </div>
-    );
-  }
+// Separa el pensamiento interno (*...*) para mostrarlo arriba del avatar y deja solo diálogo en el chat
+function parseAssistantContent(raw: string): {
+  thought: string | null;
+  speech: string;
+} {
+  const matches = [...raw.matchAll(/\*([^*]+)\*/g)];
+  const thought =
+    matches.length > 0 ? matches.map((m) => m[1].trim()).join(' · ') : null;
+  const speech = raw.replace(/\*[^*]+\*/g, '').replace(/\s{2,}/g, ' ').trim();
+  return { thought, speech: speech || raw };
+}
 
-  if (scene === 'cats') {
-    return (
-      <div className="pointer-events-none fixed inset-0 overflow-hidden bg-[radial-gradient(ellipse_at_top,#3b0764_0%,#13091f_55%,#090d16_100%)]">
-        <div className="absolute top-12 left-10 h-80 w-80 rounded-full bg-pink-500/20 blur-3xl" />
-        <div className="absolute bottom-10 right-16 h-80 w-80 rounded-full bg-amber-400/15 blur-3xl" />
-        {/* Siluetas kawaii de gatitos y huellitas flotando */}
-        {[
-          { left: '8%', top: '18%', delay: 0 },
-          { left: '84%', top: '22%', delay: 1.2 },
-          { left: '15%', top: '74%', delay: 2.1 },
-          { left: '80%', top: '70%', delay: 0.7 },
-        ].map((item, idx) => (
-          <motion.div
-            key={idx}
-            style={{ left: item.left, top: item.top }}
-            animate={{ y: [0, -14, 0], rotate: [-4, 4, -4] }}
-            transition={{
-              duration: 4.5,
-              delay: item.delay,
-              repeat: Infinity,
-              ease: 'easeInOut',
-            }}
-            className="absolute opacity-25"
-          >
-            <svg width="54" height="54" viewBox="0 0 60 60" fill="#f9a8d4">
-              <polygon points="12,26 16,8 28,20" />
-              <polygon points="48,26 44,8 32,20" />
-              <circle cx="30" cy="34" r="18" />
-              <circle cx="24" cy="32" r="2.2" fill="#1e1b4b" />
-              <circle cx="36" cy="32" r="2.2" fill="#1e1b4b" />
-              <polygon points="28,36 32,36 30,39" fill="#fb7185" />
-            </svg>
-          </motion.div>
-        ))}
-      </div>
-    );
-  }
-
-  return (
-    <div className="pointer-events-none fixed inset-0 overflow-hidden bg-[radial-gradient(ellipse_at_top,#0f172a_0%,#020617_80%)]">
-      <div className="absolute top-0 left-1/3 h-96 w-96 rounded-full bg-cyan-500/15 blur-3xl" />
-      <div className="absolute bottom-0 right-1/4 h-80 w-80 rounded-full bg-emerald-500/10 blur-3xl" />
-    </div>
-  );
+// Redimensiona imágenes subidas para envío rápido a Gemini
+function resizeImageToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 820;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return reject(new Error('Canvas unavailable'));
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.8));
+      };
+      img.onerror = reject;
+      img.src = reader.result as string;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
 }
 
 export default function GameArena() {
@@ -371,26 +292,29 @@ export default function GameArena() {
   const extra = EXTRA_LABELS[locale];
 
   // Lobby state
-  const [topics, setTopics] = useState<Topic[]>([]);
-  const [loadingTopics, setLoadingTopics] = useState(true);
+  const [dbTopicId, setDbTopicId] = useState<string | undefined>(undefined);
   const [selectedCharacter, setSelectedCharacter] =
     useState<AvatarCharacter>('duck');
+  const [hoveredCharacter, setHoveredCharacter] =
+    useState<AvatarCharacter | null>(null);
   const [selectedColor, setSelectedColor] = useState<string>('#FFD54F');
   const [selectedAccessory, setSelectedAccessory] =
     useState<AvatarAccessory>('crown');
-  const [selectedTopicId, setSelectedTopicId] = useState<string>('');
-  const [previewEmotion, setPreviewEmotion] =
-    useState<AvatarEmotion>('kawaii');
+  const [selectedThemeId, setSelectedThemeId] =
+    useState<MainThemeId>('programming');
+  const [selectedSubtopicSlug, setSelectedSubtopicSlug] =
+    useState<string>('recursividad-pila');
   const [startingGame, setStartingGame] = useState(false);
 
   // Active game state
   const [session, setSession] = useState<GameSession | null>(null);
   const [activeTopic, setActiveTopic] = useState<ActiveTopicInfo | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [currentThought, setCurrentThought] = useState<string | null>(null);
   const [inputText, setInputText] = useState('');
+  const [attachedImage, setAttachedImage] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const [activeEmote, setActiveEmote] = useState<AvatarEmote>('none');
   const [usingTool, setUsingTool] = useState<string | null>(null);
   const [toolFeedback, setToolFeedback] = useState<ToolFeedback | null>(null);
   const [runningExam, setRunningExam] = useState(false);
@@ -398,26 +322,21 @@ export default function GameArena() {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    async function loadTopics() {
+    async function loadBaseTopicId() {
       try {
         const res = await fetch('/api/topics');
         const data = await res.json();
-        if (Array.isArray(data.topics)) {
-          setTopics(data.topics);
-          if (data.topics.length > 0) {
-            setSelectedTopicId(data.topics[0].id);
-          }
+        if (Array.isArray(data.topics) && data.topics.length > 0) {
+          setDbTopicId(data.topics[0].id);
         }
       } catch {
-        setErrorBanner('Could not load topics from Supabase.');
-      } finally {
-        setLoadingTopics(false);
+        // Fallback automático en el servidor
       }
     }
-    loadTopics();
-
+    loadBaseTopicId();
     return () => {
       lofiPlayer.stop();
     };
@@ -442,22 +361,35 @@ export default function GameArena() {
     setTimeout(() => setIsSpeaking(false), 2600);
   }
 
-  function triggerEmote(emote: AvatarEmote) {
-    setActiveEmote(emote);
-    setTimeout(() => setActiveEmote('none'), 2400);
-  }
-
   function handleSelectCharacter(charId: AvatarCharacter) {
     setSelectedCharacter(charId);
     setSelectedColor(CHARACTER_SWATCHES[charId].defaultColor);
   }
 
+  function handleSelectMainTheme(themeId: MainThemeId) {
+    setSelectedThemeId(themeId);
+    const firstSub = CURRICULUM_SUBTOPICS.find((s) => s.themeId === themeId);
+    if (firstSub) setSelectedSubtopicSlug(firstSub.slug);
+  }
+
+  async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await resizeImageToDataUrl(file);
+      setAttachedImage(dataUrl);
+    } catch {
+      setErrorBanner('Could not process the selected image.');
+    } finally {
+      e.target.value = '';
+    }
+  }
+
   async function startSession(
-    topicId = selectedTopicId,
+    subtopicSlug = selectedSubtopicSlug,
     character = selectedCharacter,
     color = selectedColor
   ) {
-    if (!topicId) return;
     setErrorBanner(null);
     setStartingGame(true);
     try {
@@ -465,7 +397,8 @@ export default function GameArena() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          topicId,
+          topicId: dbTopicId,
+          subtopicSlug,
           avatarCharacter: character,
           avatarColor: color,
           locale,
@@ -475,9 +408,22 @@ export default function GameArena() {
       if (!res.ok) {
         throw new Error(data.error || 'Could not start session');
       }
+
+      const rawMsgs = (data.messages || []) as ChatMessage[];
+      let initialThought: string | null = null;
+      const cleanedMsgs = rawMsgs.map((m) => {
+        if (m.role === 'assistant') {
+          const parsed = parseAssistantContent(m.content);
+          initialThought = parsed.thought;
+          return { ...m, content: parsed.speech };
+        }
+        return m;
+      });
+
       setSession(data.session);
       setActiveTopic(data.topic);
-      setMessages(data.messages || []);
+      setCurrentThought(initialThought);
+      setMessages(cleanedMsgs);
       setToolFeedback(null);
       setExamResult(null);
       triggerSpeakingPulse();
@@ -490,17 +436,22 @@ export default function GameArena() {
     }
   }
 
-  async function sendTeachingText(rawText: string) {
-    if (!session || !rawText.trim() || sending) return;
-
+  async function sendTeachingTurn(rawText: string, imageOverride?: string | null) {
+    if (!session || sending) return;
     const textToSend = rawText.trim();
+    const imgToSend =
+      imageOverride !== undefined ? imageOverride : attachedImage;
+    if (!textToSend && !imgToSend) return;
+
     setInputText('');
+    setAttachedImage(null);
     setErrorBanner(null);
 
     const tempUserMsg: ChatMessage = {
       id: `user-${Date.now()}`,
       role: 'user',
-      content: textToSend,
+      content: textToSend || '📷 Example diagram',
+      imagePreview: imgToSend || undefined,
     };
     setMessages((prev) => [...prev, tempUserMsg]);
     setSending(true);
@@ -509,7 +460,12 @@ export default function GameArena() {
       const res = await fetch(`/api/sessions/${session.id}/teach`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: textToSend, locale }),
+        body: JSON.stringify({
+          message: textToSend,
+          imageDataUrl: imgToSend || undefined,
+          subtopicSlug: activeTopic?.slug || selectedSubtopicSlug,
+          locale,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -518,10 +474,13 @@ export default function GameArena() {
 
       setSession(data.session);
       if (data.reply) {
+        const parsed = parseAssistantContent(data.reply.content);
+        if (parsed.thought) setCurrentThought(parsed.thought);
         setMessages((prev) => [
           ...prev,
           {
             ...data.reply,
+            content: parsed.speech,
             delta: data.delta,
           },
         ]);
@@ -538,7 +497,7 @@ export default function GameArena() {
 
   function handleSendMessage(e?: React.FormEvent) {
     if (e) e.preventDefault();
-    sendTeachingText(inputText);
+    sendTeachingTurn(inputText);
   }
 
   async function handleUseTool(
@@ -552,7 +511,11 @@ export default function GameArena() {
       const res = await fetch(`/api/sessions/${session.id}/tools`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tool, locale }),
+        body: JSON.stringify({
+          tool,
+          subtopicSlug: activeTopic?.slug || selectedSubtopicSlug,
+          locale,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -582,7 +545,10 @@ export default function GameArena() {
       const res = await fetch(`/api/sessions/${session.id}/exam`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ locale }),
+        body: JSON.stringify({
+          subtopicSlug: activeTopic?.slug || selectedSubtopicSlug,
+          locale,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -604,6 +570,7 @@ export default function GameArena() {
     setSession(null);
     setActiveTopic(null);
     setMessages([]);
+    setCurrentThought(null);
     setToolFeedback(null);
     setExamResult(null);
     setErrorBanner(null);
@@ -611,7 +578,7 @@ export default function GameArena() {
 
   const TopControls = (
     <div className="flex flex-wrap items-center gap-2">
-      {/* Selector de Fondo */}
+      {/* Selector de Fondo del Cuadro del Personaje */}
       <div className="inline-flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-900/90 p-1">
         <button
           type="button"
@@ -651,7 +618,7 @@ export default function GameArena() {
         </button>
       </div>
 
-      {/* Música Relajante Lo-Fi */}
+      {/* Música Lo-Fi */}
       <button
         type="button"
         onClick={toggleMusic}
@@ -695,16 +662,18 @@ export default function GameArena() {
   );
 
   // =========================================================================
-  // SCREEN 1: SELECTION LOBBY
+  // SCREEN 1: SELECTION LOBBY (3 MAIN THEMES -> 3 SUBTOPICS EACH)
   // =========================================================================
   if (!session || !activeTopic) {
+    const activeCharForBubble = hoveredCharacter || selectedCharacter;
     const selectedCharName = t.characters[selectedCharacter].name;
+    const visibleSubtopics = CURRICULUM_SUBTOPICS.filter(
+      (s) => s.themeId === selectedThemeId
+    );
 
     return (
-      <div className="relative min-h-screen text-slate-100">
-        <AnimatedBackdrop scene={scene} />
-
-        <div className="relative z-10 mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+      <div className="min-h-screen bg-slate-950 text-slate-100">
+        <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
           <div className="mb-4 flex justify-end">{TopControls}</div>
 
           <header className="mb-8 flex flex-col items-start justify-between gap-4 border-b border-slate-800/80 pb-6 sm:flex-row sm:items-center">
@@ -725,8 +694,8 @@ export default function GameArena() {
 
             <button
               type="button"
-              disabled={startingGame || topics.length === 0}
-              onClick={() => startSession(topics[0]?.id, 'duck', '#FFD54F')}
+              disabled={startingGame}
+              onClick={() => startSession('recursividad-pila', 'duck', '#FFD54F')}
               className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 px-5 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:brightness-110 disabled:opacity-50"
             >
               {startingGame ? (
@@ -749,44 +718,25 @@ export default function GameArena() {
 
           <div className="grid gap-8 lg:grid-cols-12">
             {/* Left Panel: Avatar Customization */}
-            <section className="rounded-3xl border border-slate-800/90 bg-slate-900/70 p-6 backdrop-blur-md lg:col-span-5">
+            <section className="rounded-3xl border border-slate-800 bg-slate-900/70 p-6 lg:col-span-5">
               <h2 className="text-sm font-bold uppercase tracking-wider text-slate-400">
                 {t.step1Title}
               </h2>
 
-              <div className="my-4 flex flex-col items-center rounded-2xl border border-slate-800/80 bg-slate-950/75 py-4">
+              {/* Cuadro con fondo de Espacio / Gatitos / Estudio adentro */}
+              <div className="relative my-4 flex flex-col items-center overflow-hidden rounded-2xl border border-slate-700/80 py-6">
+                <StageSceneLayer scene={scene} />
                 <AnimeAvatar
                   character={selectedCharacter}
                   color={selectedColor}
-                  emotion={previewEmotion}
+                  emotion={
+                    selectedCharacter === 'duck' ? 'aprendiendo' : 'kawaii'
+                  }
                   accessory={selectedAccessory}
+                  speechBubble={t.characters[activeCharForBubble].pickMeLine}
                   locale={locale}
                   size="md"
                 />
-                <div className="mt-3 flex flex-wrap justify-center gap-1.5 px-3">
-                  {(
-                    [
-                      'aburrido',
-                      'aprendiendo',
-                      'kawaii',
-                      'confundido',
-                      'inteligente_pro',
-                    ] as AvatarEmotion[]
-                  ).map((emo) => (
-                    <button
-                      key={emo}
-                      type="button"
-                      onClick={() => setPreviewEmotion(emo)}
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
-                        previewEmotion === emo
-                          ? 'bg-cyan-500 font-bold text-slate-950'
-                          : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                      }`}
-                    >
-                      {t.emotions[emo].label}
-                    </button>
-                  ))}
-                </div>
               </div>
 
               {/* 3 Characters */}
@@ -798,6 +748,8 @@ export default function GameArena() {
                     <button
                       key={charId}
                       type="button"
+                      onMouseEnter={() => setHoveredCharacter(charId)}
+                      onMouseLeave={() => setHoveredCharacter(null)}
                       onClick={() => handleSelectCharacter(charId)}
                       className={`rounded-xl border p-2.5 text-left transition ${
                         active
@@ -870,77 +822,98 @@ export default function GameArena() {
               </div>
             </section>
 
-            {/* Right Panel: Topic Selection */}
-            <section className="flex flex-col justify-between rounded-3xl border border-slate-800/90 bg-slate-900/70 p-6 backdrop-blur-md lg:col-span-7">
+            {/* Right Panel: 3 Main Themes -> 3 Subtopics */}
+            <section className="flex flex-col justify-between rounded-3xl border border-slate-800 bg-slate-900/70 p-6 lg:col-span-7">
               <div>
                 <h2 className="text-sm font-bold uppercase tracking-wider text-slate-400">
                   {t.step2Title}
                 </h2>
 
-                {loadingTopics ? (
-                  <div className="mt-10 flex items-center justify-center gap-2 text-slate-400">
-                    <Loader2 className="h-5 w-5 animate-spin" />
-                    {t.loadingTopics}
-                  </div>
-                ) : (
-                  <div className="mt-4 space-y-3">
-                    {topics.map((topic) => {
-                      const active = selectedTopicId === topic.id;
-                      const localized = t.topicsBySlug[topic.slug];
-                      const displayTitle = localized?.title || topic.title;
-                      const displayCategory =
-                        localized?.category || topic.category;
-                      const displayDesc =
-                        localized?.description || topic.description;
+                {/* 3 TEMAS PRINCIPALES */}
+                <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
+                  {MAIN_THEMES.map((theme) => {
+                    const active = selectedThemeId === theme.id;
+                    const themeCopy = theme.copy[locale];
+                    return (
+                      <button
+                        key={theme.id}
+                        type="button"
+                        onClick={() => handleSelectMainTheme(theme.id)}
+                        className={`flex flex-col items-start rounded-2xl border p-3.5 text-left transition ${
+                          active
+                            ? 'border-cyan-400 bg-cyan-500/15 shadow-lg shadow-cyan-500/10'
+                            : 'border-slate-800 bg-slate-950/70 hover:border-slate-700'
+                        }`}
+                      >
+                        <div className="mb-1.5 rounded-lg bg-slate-800/90 p-1.5 text-cyan-300">
+                          {theme.icon === 'code' ? (
+                            <Code2 className="h-4 w-4" />
+                          ) : theme.icon === 'flask' ? (
+                            <FlaskConical className="h-4 w-4" />
+                          ) : (
+                            <BookOpen className="h-4 w-4" />
+                          )}
+                        </div>
+                        <div className="text-sm font-extrabold text-slate-100">
+                          {themeCopy.title}
+                        </div>
+                        <p className="mt-1 line-clamp-2 text-[11px] text-slate-400">
+                          {themeCopy.description}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
 
-                      return (
-                        <button
-                          key={topic.id}
-                          type="button"
-                          onClick={() => setSelectedTopicId(topic.id)}
-                          className={`w-full rounded-2xl border p-4 text-left transition ${
-                            active
-                              ? 'border-violet-400 bg-violet-500/15 shadow-lg shadow-violet-500/10'
-                              : 'border-slate-800 bg-slate-950/65 hover:border-slate-700'
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-base font-bold text-slate-100">
-                              {displayTitle}
+                {/* 3 SUBTEMAS DEL TEMA ELEGIDO */}
+                <div className="mt-5 text-xs font-bold uppercase tracking-wider text-slate-400">
+                  {t.step2SubtopicsLabel}
+                </div>
+                <div className="mt-2.5 space-y-2.5">
+                  {visibleSubtopics.map((sub) => {
+                    const active = selectedSubtopicSlug === sub.slug;
+                    const loc = sub.localized[locale];
+                    return (
+                      <button
+                        key={sub.slug}
+                        type="button"
+                        onClick={() => setSelectedSubtopicSlug(sub.slug)}
+                        className={`w-full rounded-2xl border p-3.5 text-left transition ${
+                          active
+                            ? 'border-violet-400 bg-violet-500/15 shadow-lg shadow-violet-500/10'
+                            : 'border-slate-800 bg-slate-950/65 hover:border-slate-700'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-sm font-bold text-slate-100">
+                            {loc.title}
+                          </span>
+                          <span
+                            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                              DIFFICULTY_BADGE[sub.difficulty] ||
+                              'border-slate-700 text-slate-300'
+                            }`}
+                          >
+                            {t.difficulty[sub.difficulty] || sub.difficulty}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-slate-400">
+                          {loc.description}
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {sub.concepts.map((c) => (
+                            <span
+                              key={c.key}
+                              className="rounded-md border border-slate-800 bg-slate-900 px-2 py-0.5 text-[10px] text-slate-400"
+                            >
+                              #{loc.concepts[c.key] || c.label}
                             </span>
-                            <div className="flex items-center gap-2">
-                              <span className="rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] text-slate-300">
-                                {displayCategory}
-                              </span>
-                              <span
-                                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                                  DIFFICULTY_BADGE[topic.difficulty] ||
-                                  'border-slate-700 text-slate-300'
-                                }`}
-                              >
-                                {t.difficulty[topic.difficulty] ||
-                                  topic.difficulty}
-                              </span>
-                            </div>
-                          </div>
-                          <p className="mt-1.5 text-sm text-slate-400">
-                            {displayDesc}
-                          </p>
-                          <div className="mt-2.5 flex flex-wrap gap-1.5">
-                            {topic.concepts?.map((c) => (
-                              <span
-                                key={c.key}
-                                className="rounded-md border border-slate-800 bg-slate-900 px-2 py-0.5 text-[11px] text-slate-400"
-                              >
-                                #{localized?.concepts[c.key] || c.label}
-                              </span>
-                            ))}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                          ))}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="mt-6 flex flex-col gap-3 border-t border-slate-800/80 pt-5 sm:flex-row sm:items-center sm:justify-between">
@@ -952,9 +925,9 @@ export default function GameArena() {
                 </div>
                 <button
                   type="button"
-                  disabled={!selectedTopicId || startingGame}
+                  disabled={startingGame}
                   onClick={() => startSession()}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 px-6 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:brightness-110 disabled:opacity-50"
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 px-6 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:brightness-110 disabled:opacity-50"
                 >
                   {startingGame ? (
                     <>
@@ -986,18 +959,17 @@ export default function GameArena() {
     : session.emotion;
 
   const avatarName = t.characters[session.avatar_character].name;
-  const localizedActiveTopic = t.topicsBySlug[activeTopic.slug];
-  const activeTopicTitle = localizedActiveTopic?.title || activeTopic.title;
-  const activeTopicCategory =
-    localizedActiveTopic?.category || activeTopic.category;
+  const activeSubtopicObj = getSubtopicBySlug(activeTopic.slug);
+  const activeTopicTitle = activeSubtopicObj.localized[locale].title;
+  const activeThemeCopy = MAIN_THEMES.find(
+    (m) => m.id === activeSubtopicObj.themeId
+  )?.copy[locale];
 
   return (
-    <div className="relative min-h-screen text-slate-100">
-      <AnimatedBackdrop scene={scene} />
-
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-7xl flex-col px-3 py-4 sm:px-6">
+    <div className="min-h-screen bg-slate-950 text-slate-100">
+      <div className="mx-auto flex min-h-screen max-w-7xl flex-col px-3 py-4 sm:px-6">
         {/* Top Bar */}
-        <header className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/90 bg-slate-900/80 px-4 py-3 backdrop-blur-md">
+        <header className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/85 px-4 py-3">
           <div className="flex items-center gap-3">
             <span className="bg-gradient-to-r from-amber-300 to-cyan-300 bg-clip-text text-xl font-extrabold text-transparent">
               ZinSimi
@@ -1010,7 +982,7 @@ export default function GameArena() {
               <div className="text-[11px] text-slate-400">
                 {t.arena.teachingTo}{' '}
                 <strong className="text-cyan-300">{avatarName}</strong> ·{' '}
-                {activeTopicCategory}
+                {activeThemeCopy?.title || activeTopic.category}
               </div>
             </div>
           </div>
@@ -1046,56 +1018,33 @@ export default function GameArena() {
         )}
 
         <div className="grid flex-1 gap-4 lg:grid-cols-12">
-          {/* LEFT COLUMN: Avatar Stage + Emotes + Meters + 4 Powers */}
-          <aside className="flex flex-col gap-3 rounded-3xl border border-slate-800/90 bg-slate-900/70 p-4 backdrop-blur-md lg:col-span-5">
-            <div className="flex flex-col items-center rounded-2xl border border-slate-800/80 bg-gradient-to-b from-slate-900/80 to-slate-950/90 px-4 py-4">
+          {/* LEFT COLUMN: Framed Avatar Stage + Thought Bubble + Meters + 4 Powers */}
+          <aside className="flex flex-col gap-3 rounded-3xl border border-slate-800 bg-slate-900/75 p-4 lg:col-span-5">
+            {/* Cuadro del Personaje con fondo de Espacio / Gatitos / Estudio y Pensamiento arriba */}
+            <div className="relative flex flex-col items-center overflow-hidden rounded-2xl border border-slate-700/80 px-4 py-5">
+              <StageSceneLayer scene={scene} />
               <AnimeAvatar
                 character={session.avatar_character}
                 color={session.avatar_color}
                 emotion={displayedEmotion}
                 accessory={selectedAccessory}
-                activeEmote={activeEmote}
+                thoughtText={currentThought}
                 locale={locale}
                 isThinking={sending || runningExam}
                 isSpeaking={isSpeaking}
                 size="md"
               />
-              <p className="mt-1.5 text-center text-xs text-slate-400">
+              <p className="relative z-10 mt-2 text-center text-xs text-slate-300">
                 {runningExam
                   ? t.arena.examStatus(avatarName)
                   : sending
                   ? t.arena.thinkingStatus(avatarName)
                   : t.emotions[displayedEmotion].tagline}
               </p>
-
-              {/* Botones de Emotes / Señas en vivo */}
-              <div className="mt-3 flex flex-wrap justify-center gap-1.5">
-                {(
-                  [
-                    { id: 'wave', label: extra.emoteWave },
-                    { id: 'cheer', label: extra.emoteCheer },
-                    { id: 'ponder', label: extra.emotePonder },
-                    { id: 'flex', label: extra.emoteFlex },
-                  ] as { id: AvatarEmote; label: string }[]
-                ).map((em) => (
-                  <button
-                    key={em.id}
-                    type="button"
-                    onClick={() => triggerEmote(em.id)}
-                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition ${
-                      activeEmote === em.id
-                        ? 'border-cyan-400 bg-cyan-500/25 text-cyan-200'
-                        : 'border-slate-700/80 bg-slate-900/90 text-slate-300 hover:border-slate-600'
-                    }`}
-                  >
-                    {em.label}
-                  </button>
-                ))}
-              </div>
             </div>
 
             {/* Intelligence & Confusion Bars */}
-            <div className="space-y-2.5 rounded-2xl border border-slate-800 bg-slate-950/70 p-3.5">
+            <div className="space-y-2.5 rounded-2xl border border-slate-800 bg-slate-950/75 p-3.5">
               <div>
                 <div className="mb-1 flex items-center justify-between text-xs font-semibold">
                   <span className="flex items-center gap-1.5 text-emerald-300">
@@ -1137,7 +1086,7 @@ export default function GameArena() {
               </div>
             </div>
 
-            {/* Topic Simulator */}
+            {/* Topic Concept Visualizer */}
             <TopicVisualizer
               slug={activeTopic.slug}
               intelligence={session.intelligence_score}
@@ -1145,7 +1094,7 @@ export default function GameArena() {
               locale={locale}
             />
 
-            {/* 4 Powers Toolbelt (Lupa 10, Bombilla 15, 3 Opciones 15, Pala 20) */}
+            {/* 4 Powers Toolbelt */}
             <div className="mt-auto space-y-2">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 {t.arena.toolsHeader}
@@ -1249,8 +1198,8 @@ export default function GameArena() {
             </div>
           </aside>
 
-          {/* RIGHT COLUMN: Tool Feedback + Teaching Chat */}
-          <main className="flex h-[78vh] flex-col rounded-3xl border border-slate-800/90 bg-slate-900/70 backdrop-blur-md lg:col-span-7 lg:h-[82vh]">
+          {/* RIGHT COLUMN: Clean Dialogue Chat + Image Upload */}
+          <main className="flex h-[78vh] flex-col rounded-3xl border border-slate-800 bg-slate-900/75 lg:col-span-7 lg:h-[82vh]">
             <AnimatePresence>
               {toolFeedback && (
                 <motion.div
@@ -1292,7 +1241,6 @@ export default function GameArena() {
                     </button>
                   </div>
 
-                  {/* 3 Teaching Alternatives Cards */}
                   {toolFeedback.options && toolFeedback.options.length > 0 && (
                     <div className="mt-3 grid gap-2 sm:grid-cols-3">
                       {toolFeedback.options.map((opt) => (
@@ -1312,7 +1260,7 @@ export default function GameArena() {
                             type="button"
                             onClick={() => {
                               setToolFeedback(null);
-                              sendTeachingText(opt.text);
+                              sendTeachingTurn(opt.text, null);
                             }}
                             className="mt-2.5 w-full rounded-lg bg-emerald-400 px-2.5 py-1.5 text-[11px] font-extrabold text-slate-950 transition hover:bg-emerald-300"
                           >
@@ -1365,7 +1313,7 @@ export default function GameArena() {
               )}
             </AnimatePresence>
 
-            {/* Chat History */}
+            {/* Chat History (solo diálogo hablado + imagen si se adjuntó) */}
             <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
               {messages.map((msg) => {
                 const isUser = msg.role === 'user';
@@ -1394,6 +1342,13 @@ export default function GameArena() {
                             </span>
                           )}
                         </div>
+                      )}
+                      {msg.imagePreview && (
+                        <img
+                          src={msg.imagePreview}
+                          alt="Example diagram"
+                          className="mb-2 max-h-44 rounded-xl border border-slate-900/30 object-contain"
+                        />
                       )}
                       <p className="whitespace-pre-wrap">{msg.content}</p>
                     </div>
@@ -1437,12 +1392,47 @@ export default function GameArena() {
               <div ref={chatEndRef} />
             </div>
 
-            {/* Input Box */}
+            {/* Input Box + Attach Example Image */}
             <form
               onSubmit={handleSendMessage}
               className="border-t border-slate-800 bg-slate-950/70 p-3 sm:p-4"
             >
+              {attachedImage && (
+                <div className="mb-2 inline-flex items-center gap-2 rounded-xl border border-cyan-500/40 bg-slate-900 px-3 py-1.5 text-xs text-cyan-200">
+                  <img
+                    src={attachedImage}
+                    alt="Preview"
+                    className="h-10 w-10 rounded-lg object-cover"
+                  />
+                  <span>{t.arena.imageAttachedLabel}</span>
+                  <button
+                    type="button"
+                    onClick={() => setAttachedImage(null)}
+                    className="rounded p-0.5 text-slate-400 hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+
               <div className="flex items-end gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleImageUpload}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={sending || runningExam}
+                  onClick={() => fileInputRef.current?.click()}
+                  title={t.arena.attachImageTitle}
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-700 bg-slate-900 text-slate-300 transition hover:border-cyan-400 hover:text-cyan-300 disabled:opacity-40"
+                >
+                  <ImagePlus className="h-5 w-5" />
+                </button>
+
                 <textarea
                   rows={2}
                   value={inputText}
@@ -1461,7 +1451,11 @@ export default function GameArena() {
                 />
                 <button
                   type="submit"
-                  disabled={!inputText.trim() || sending || runningExam}
+                  disabled={
+                    (!inputText.trim() && !attachedImage) ||
+                    sending ||
+                    runningExam
+                  }
                   className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-cyan-400 px-4 text-sm font-bold text-slate-950 transition hover:bg-cyan-300 disabled:opacity-40"
                 >
                   <Send className="h-4 w-4" />

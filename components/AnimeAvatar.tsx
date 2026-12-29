@@ -6,7 +6,7 @@ import { TRANSLATIONS } from '@/lib/i18n';
 import type { AvatarCharacter, AvatarEmotion, Locale } from '@/lib/types';
 
 export type AvatarAccessory = 'none' | 'crown' | 'headphones' | 'bowtie';
-export type AvatarEmote = 'none' | 'wave' | 'cheer' | 'ponder' | 'flex';
+export type SceneTheme = 'space' | 'cats' | 'study';
 
 interface AnimeAvatarProps {
   character: AvatarCharacter;
@@ -14,7 +14,9 @@ interface AnimeAvatarProps {
   emotion: AvatarEmotion;
   locale?: Locale;
   accessory?: AvatarAccessory;
-  activeEmote?: AvatarEmote;
+  scene?: SceneTheme;
+  thoughtText?: string | null;
+  speechBubble?: string | null;
   isThinking?: boolean;
   isSpeaking?: boolean;
   size?: 'sm' | 'md' | 'lg';
@@ -73,39 +75,11 @@ export const EMOTION_STYLE: Record<
 
 const SIZE_MAP = {
   sm: 'w-28 h-28',
-  md: 'w-48 h-48',
-  lg: 'w-60 h-60 sm:w-72 sm:h-72',
+  md: 'w-44 h-44',
+  lg: 'w-52 h-52 sm:w-60 sm:h-60',
 };
 
-function getHeadMotion(
-  emotion: AvatarEmotion,
-  isSpeaking?: boolean,
-  activeEmote?: AvatarEmote
-) {
-  if (activeEmote === 'cheer') {
-    return {
-      animate: { y: [0, -14, 0, -10, 0], rotate: [-4, 4, -4, 4, 0] },
-      transition: { duration: 0.75, repeat: Infinity, ease: 'easeInOut' as const },
-    };
-  }
-  if (activeEmote === 'wave') {
-    return {
-      animate: { rotate: [-5, 5, -5], y: [0, -4, 0] },
-      transition: { duration: 0.9, repeat: Infinity, ease: 'easeInOut' as const },
-    };
-  }
-  if (activeEmote === 'ponder') {
-    return {
-      animate: { rotate: [6, 9, 6], y: [0, -2, 0] },
-      transition: { duration: 1.6, repeat: Infinity, ease: 'easeInOut' as const },
-    };
-  }
-  if (activeEmote === 'flex') {
-    return {
-      animate: { y: [0, -7, 0], scale: [1, 1.03, 1] },
-      transition: { duration: 1.1, repeat: Infinity, ease: 'easeInOut' as const },
-    };
-  }
+function getHeadMotion(emotion: AvatarEmotion, isSpeaking?: boolean) {
   if (isSpeaking) {
     return {
       animate: { y: [0, -4, 0, -2, 0], rotate: [-1.2, 1.5, -1.2, 0] },
@@ -151,13 +125,131 @@ function getHeadMotion(
   }
 }
 
+export function StageSceneLayer({ scene }: { scene: SceneTheme }) {
+  if (scene === 'space') {
+    return (
+      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl bg-[radial-gradient(ellipse_at_top,#1e1b4b_0%,#090d16_70%,#040711_100%)]">
+        <div className="absolute -top-10 left-1/4 h-44 w-44 rounded-full bg-indigo-500/25 blur-2xl" />
+        <div className="absolute bottom-0 right-1/4 h-40 w-40 rounded-full bg-fuchsia-500/20 blur-2xl" />
+        {[
+          { top: '12%', left: '14%', s: 3, d: 2.1 },
+          { top: '20%', left: '82%', s: 3.5, d: 2.8 },
+          { top: '38%', left: '10%', s: 2.5, d: 2.4 },
+          { top: '52%', left: '88%', s: 3, d: 1.9 },
+          { top: '76%', left: '18%', s: 3, d: 2.7 },
+          { top: '80%', left: '78%', s: 2.5, d: 3.1 },
+        ].map((st, idx) => (
+          <motion.span
+            key={idx}
+            className="absolute rounded-full bg-white"
+            style={{ top: st.top, left: st.left, width: st.s, height: st.s }}
+            animate={{ opacity: [0.25, 1, 0.25], scale: [0.8, 1.35, 0.8] }}
+            transition={{ duration: st.d, repeat: Infinity, ease: 'easeInOut' }}
+          />
+        ))}
+        {/* Planeta con anillo */}
+        <motion.svg
+          width="54"
+          height="54"
+          viewBox="0 0 90 90"
+          className="absolute right-4 top-4 opacity-55"
+          animate={{ y: [0, -6, 0], rotate: [-4, 4, -4] }}
+          transition={{ duration: 5.5, repeat: Infinity, ease: 'easeInOut' }}
+        >
+          <circle cx="45" cy="45" r="22" fill="#38bdf8" />
+          <ellipse
+            cx="45"
+            cy="45"
+            rx="38"
+            ry="9"
+            fill="none"
+            stroke="#fde047"
+            strokeWidth="3.5"
+            transform="rotate(-18 45 45)"
+          />
+        </motion.svg>
+        {/* Luna creciente */}
+        <svg
+          width="34"
+          height="34"
+          viewBox="0 0 40 40"
+          className="absolute left-4 top-5 opacity-45"
+        >
+          <path
+            d="M24 6 A14 14 0 1 0 34 26 A11 11 0 1 1 24 6 Z"
+            fill="#fde047"
+          />
+        </svg>
+      </div>
+    );
+  }
+
+  if (scene === 'cats') {
+    return (
+      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl bg-[radial-gradient(ellipse_at_top,#4a1042_0%,#1c0b2e_65%,#0c0918_100%)]">
+        <div className="absolute -top-8 left-6 h-44 w-44 rounded-full bg-pink-500/25 blur-2xl" />
+        <div className="absolute bottom-0 right-6 h-44 w-44 rounded-full bg-amber-400/20 blur-2xl" />
+        {/* Gatitos kawaii flotando dentro del cuadro */}
+        {[
+          { left: '6%', top: '12%', rot: -8, delay: 0, fill: '#f9a8d4' },
+          { left: '78%', top: '14%', rot: 8, delay: 0.9, fill: '#fde68a' },
+          { left: '8%', top: '68%', rot: 6, delay: 1.5, fill: '#c4b5fd' },
+          { left: '76%', top: '66%', rot: -6, delay: 0.4, fill: '#fbcfe8' },
+        ].map((cat, idx) => (
+          <motion.svg
+            key={idx}
+            width="46"
+            height="46"
+            viewBox="0 0 60 60"
+            style={{ left: cat.left, top: cat.top }}
+            animate={{ y: [0, -8, 0], rotate: [cat.rot - 4, cat.rot + 4, cat.rot - 4] }}
+            transition={{
+              duration: 3.6,
+              delay: cat.delay,
+              repeat: Infinity,
+              ease: 'easeInOut',
+            }}
+            className="absolute opacity-55"
+          >
+            <polygon points="12,26 16,8 28,20" fill={cat.fill} />
+            <polygon points="48,26 44,8 32,20" fill={cat.fill} />
+            <circle cx="30" cy="34" r="18" fill={cat.fill} />
+            <circle cx="24" cy="32" r="2.3" fill="#1e1b4b" />
+            <circle cx="36" cy="32" r="2.3" fill="#1e1b4b" />
+            <polygon points="28,36 32,36 30,39" fill="#fb7185" />
+            <path
+              d="M25 41 Q30 45 35 41"
+              fill="none"
+              stroke="#1e1b4b"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+            />
+          </motion.svg>
+        ))}
+        {/* Huellitas */}
+        <span className="absolute left-1/2 top-4 -translate-x-1/2 text-xs text-pink-300/45">
+          🐾 ✦ 🐾
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl bg-[radial-gradient(ellipse_at_top,#0f2942_0%,#091326_65%,#050914_100%)]">
+      <div className="absolute -top-10 left-1/3 h-44 w-44 rounded-full bg-cyan-500/20 blur-2xl" />
+      <div className="absolute bottom-0 right-1/4 h-40 w-40 rounded-full bg-emerald-500/15 blur-2xl" />
+    </div>
+  );
+}
+
 export default function AnimeAvatar({
   character,
   color,
   emotion,
   locale = 'en',
   accessory = 'none',
-  activeEmote = 'none',
+  thoughtText = null,
+  speechBubble = null,
   isThinking = false,
   isSpeaking = false,
   size = 'lg',
@@ -178,21 +270,11 @@ export default function AnimeAvatar({
     return () => clearTimeout(blinkTimeout);
   }, []);
 
-  const effectiveEmotion: AvatarEmotion =
-    activeEmote === 'cheer'
-      ? 'kawaii'
-      : activeEmote === 'ponder'
-      ? 'pensativo'
-      : activeEmote === 'flex'
-      ? 'inteligente_pro'
-      : emotion;
-
-  const styleMeta = EMOTION_STYLE[effectiveEmotion];
-  const label = TRANSLATIONS[locale].emotions[effectiveEmotion].label;
-  const headMotion = getHeadMotion(effectiveEmotion, isSpeaking, activeEmote);
-  const showGlasses =
-    effectiveEmotion === 'erudito' || effectiveEmotion === 'inteligente_pro';
-  const isPro = effectiveEmotion === 'inteligente_pro';
+  const styleMeta = EMOTION_STYLE[emotion];
+  const label = TRANSLATIONS[locale].emotions[emotion].label;
+  const headMotion = getHeadMotion(emotion, isSpeaking);
+  const showGlasses = emotion === 'erudito' || emotion === 'inteligente_pro';
+  const isPro = emotion === 'inteligente_pro';
   const isDuck = character === 'duck';
 
   const eyeY = isDuck ? 102 : 108;
@@ -201,38 +283,71 @@ export default function AnimeAvatar({
   const browY = eyeY - 17;
 
   const canBlink =
-    effectiveEmotion !== 'kawaii' &&
-    effectiveEmotion !== 'abrumado' &&
-    effectiveEmotion !== 'confundido';
+    emotion !== 'kawaii' && emotion !== 'abrumado' && emotion !== 'confundido';
   const eyesClosed = canBlink && isBlinking;
 
-  // Movimiento fluido y natural de las alas del pato (ancladas en el hombro)
   const leftWingAnim =
-    activeEmote === 'wave'
-      ? { rotate: [25, 68, 25], transition: { duration: 0.42, repeat: Infinity } }
-      : activeEmote === 'cheer' || isSpeaking || effectiveEmotion === 'kawaii'
-      ? { rotate: [12, 48, 12], transition: { duration: 0.45, repeat: Infinity } }
-      : { rotate: [0, 8, 0], transition: { duration: 2.4, repeat: Infinity, ease: 'easeInOut' as const } };
+    isSpeaking || emotion === 'kawaii'
+      ? { rotate: [12, 46, 12], transition: { duration: 0.45, repeat: Infinity } }
+      : {
+          rotate: [0, 8, 0],
+          transition: { duration: 2.4, repeat: Infinity, ease: 'easeInOut' as const },
+        };
 
   const rightWingAnim =
-    activeEmote === 'cheer' || isSpeaking || effectiveEmotion === 'kawaii'
-      ? { rotate: [-12, -48, -12], transition: { duration: 0.45, repeat: Infinity } }
-      : { rotate: [0, -8, 0], transition: { duration: 2.4, repeat: Infinity, ease: 'easeInOut' as const } };
+    isSpeaking || emotion === 'kawaii'
+      ? { rotate: [-12, -46, -12], transition: { duration: 0.45, repeat: Infinity } }
+      : {
+          rotate: [0, -8, 0],
+          transition: { duration: 2.4, repeat: Infinity, ease: 'easeInOut' as const },
+        };
 
   return (
     <div className="relative flex flex-col items-center justify-center select-none">
+      {/* NUBE DE PENSAMIENTO / ACCIÓN ARRIBA DEL PERSONAJE */}
+      <AnimatePresence mode="wait">
+        {thoughtText && (
+          <motion.div
+            key={thoughtText}
+            initial={{ opacity: 0, y: 6, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.95 }}
+            className="relative z-10 mb-2 max-w-[270px] rounded-2xl border border-cyan-400/35 bg-slate-900/90 px-3.5 py-2 text-center text-xs italic text-cyan-100 shadow-lg backdrop-blur-md"
+          >
+            <span>💭 {thoughtText}</span>
+            <span className="absolute -bottom-1.5 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 border-b border-r border-cyan-400/35 bg-slate-900/90" />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* GLOBO DE VOZ EN EL LOBBY ("¡Elígeme a mí!" / "¡Cuac!") */}
+      <AnimatePresence mode="wait">
+        {speechBubble && (
+          <motion.div
+            key={speechBubble}
+            initial={{ opacity: 0, y: 6, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.95 }}
+            className="relative z-10 mb-2 max-w-[280px] rounded-2xl border border-amber-400/50 bg-slate-900/95 px-3.5 py-2 text-center text-xs font-semibold text-amber-100 shadow-lg"
+          >
+            <span>{speechBubble}</span>
+            <span className="absolute -bottom-1.5 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 border-b border-r border-amber-400/50 bg-slate-900/95" />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Aura volumétrica */}
       <motion.div
         animate={{
-          scale: isPro || isSpeaking || activeEmote !== 'none' ? [1, 1.14, 1] : [1, 1.04, 1],
+          scale: isPro || isSpeaking ? [1, 1.12, 1] : [1, 1.04, 1],
           opacity: isPro ? [0.65, 0.95, 0.65] : [0.45, 0.72, 0.45],
         }}
         transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
-        className={`pointer-events-none absolute inset-2 rounded-full bg-radial ${styleMeta.glowClass} blur-2xl`}
+        className={`pointer-events-none absolute inset-4 rounded-full bg-radial ${styleMeta.glowClass} blur-2xl`}
       />
 
       {/* Partículas flotantes */}
-      {(isPro || effectiveEmotion === 'kawaii' || activeEmote === 'cheer') && (
+      {(isPro || emotion === 'kawaii' || emotion === 'aprendiendo') && (
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           {[0, 1, 2].map((idx) => (
             <motion.span
@@ -240,24 +355,24 @@ export default function AnimeAvatar({
               className="absolute text-sm text-amber-300"
               style={{ left: `${18 + idx * 32}%`, bottom: '20%' }}
               animate={{
-                y: [0, -50, -80],
+                y: [0, -48, -76],
                 opacity: [0, 1, 0],
-                scale: [0.6, 1.2, 0.7],
+                scale: [0.6, 1.15, 0.7],
               }}
               transition={{
-                duration: 2,
+                duration: 2.1,
                 delay: idx * 0.55,
                 repeat: Infinity,
                 ease: 'easeOut',
               }}
             >
-              {isPro ? '✦' : '♥'}
+              {isPro ? '✦' : emotion === 'kawaii' ? '♥' : '✧'}
             </motion.span>
           ))}
         </div>
       )}
 
-      <div className={`relative ${SIZE_MAP[size]}`}>
+      <div className={`relative z-10 ${SIZE_MAP[size]}`}>
         <svg
           viewBox="0 0 200 200"
           className="h-full w-full drop-shadow-[0_18px_28px_rgba(0,0,0,0.55)]"
@@ -310,7 +425,6 @@ export default function AnimeAvatar({
             </linearGradient>
           </defs>
 
-          {/* Anillo energético */}
           {(isPro || isThinking) && (
             <motion.circle
               cx="100"
@@ -330,9 +444,7 @@ export default function AnimeAvatar({
             />
           )}
 
-          {/* =============================================================== */}
-          {/* CAPA 1: TORSO + BRAZOS / ALAS ARTICULADAS                       */}
-          {/* =============================================================== */}
+          {/* CAPA 1: TORSO + ALAS ARTICULADAS */}
           <motion.g
             animate={{ scaleY: [1, 1.025, 1], y: [0, -1.2, 0] }}
             transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut' }}
@@ -340,7 +452,6 @@ export default function AnimeAvatar({
           >
             {character === 'duck' && (
               <g>
-                {/* Alita Izquierda anclada al hombro (60, 144) */}
                 <motion.path
                   d="M62 143 C44 146 39 162 47 171 C54 177 63 168 65 156 Z"
                   fill={color}
@@ -350,7 +461,6 @@ export default function AnimeAvatar({
                   animate={leftWingAnim}
                   style={{ transformOrigin: '62px 145px' }}
                 />
-                {/* Alita Derecha anclada al hombro (138, 144) */}
                 <motion.path
                   d="M138 143 C156 146 161 162 153 171 C146 177 137 168 135 156 Z"
                   fill={color}
@@ -360,14 +470,10 @@ export default function AnimeAvatar({
                   animate={rightWingAnim}
                   style={{ transformOrigin: '138px 145px' }}
                 />
-
-                {/* Cuerpo central encima de la unión de alas para que se vea integrado */}
                 <ellipse cx="100" cy="158" rx="45" ry="31" fill={color} stroke="#1e293b" strokeWidth="3.2" />
                 <ellipse cx="100" cy="158" rx="45" ry="31" fill="url(#bodyShade)" />
-                {/* Pancita clara suave */}
                 <ellipse cx="100" cy="164" rx="26" ry="18" fill="#ffffff" opacity="0.22" />
 
-                {/* Moño si está en modo erudito o accesorio bowtie */}
                 {(showGlasses || accessory === 'bowtie') && (
                   <g>
                     <polygon points="100,151 84,143 84,159" fill="#6366f1" stroke="#1e293b" strokeWidth="2.4" />
@@ -394,19 +500,6 @@ export default function AnimeAvatar({
                     <polygon points="100,158 86,151 86,165" fill="#ef4444" stroke="#0f172a" strokeWidth="2" />
                     <polygon points="100,158 114,151 114,165" fill="#ef4444" stroke="#0f172a" strokeWidth="2" />
                   </g>
-                )}
-                {/* Mano saludando en emote wave/cheer */}
-                {(activeEmote === 'wave' || activeEmote === 'cheer') && (
-                  <motion.circle
-                    cx="38"
-                    cy="142"
-                    r="11"
-                    fill={color}
-                    stroke="#0f172a"
-                    strokeWidth="3"
-                    animate={{ y: [0, -10, 0], x: [-3, 4, -3] }}
-                    transition={{ duration: 0.45, repeat: Infinity }}
-                  />
                 )}
               </g>
             )}
@@ -438,25 +531,11 @@ export default function AnimeAvatar({
                     <polygon points="100,158 114,151 114,165" fill="#f43f5e" stroke="#0f172a" strokeWidth="2" />
                   </g>
                 )}
-                {(activeEmote === 'wave' || activeEmote === 'cheer') && (
-                  <motion.circle
-                    cx="38"
-                    cy="142"
-                    r="10.5"
-                    fill={color}
-                    stroke="#0f172a"
-                    strokeWidth="3"
-                    animate={{ y: [0, -10, 0], x: [-3, 4, -3] }}
-                    transition={{ duration: 0.45, repeat: Infinity }}
-                  />
-                )}
               </g>
             )}
           </motion.g>
 
-          {/* =============================================================== */}
-          {/* CAPA 2: CABEZA, ROSTRO Y ACCESORIOS                             */}
-          {/* =============================================================== */}
+          {/* CAPA 2: CABEZA, ROSTRO Y ACCESORIOS */}
           <motion.g
             animate={headMotion.animate}
             transition={headMotion.transition}
@@ -476,9 +555,9 @@ export default function AnimeAvatar({
                   transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
                   style={{ transformOrigin: '106px 52px' }}
                 />
-                {effectiveEmotion === 'aburrido' || effectiveEmotion === 'miedoso' ? (
+                {emotion === 'aburrido' || emotion === 'miedoso' ? (
                   <ellipse cx="100" cy="122" rx="14" ry="8" fill="#fb923c" stroke="#1e293b" strokeWidth="2.8" />
-                ) : effectiveEmotion === 'confundido' || effectiveEmotion === 'abrumado' ? (
+                ) : emotion === 'confundido' || emotion === 'abrumado' ? (
                   <path d="M86 122 Q94 113 100 122 Q106 130 114 120 Q108 134 92 132 Z" fill="#fb923c" stroke="#1e293b" strokeWidth="2.8" />
                 ) : (
                   <g>
@@ -546,7 +625,7 @@ export default function AnimeAvatar({
               </g>
             )}
 
-            {/* ACCESORIOS EN CABEZA (Corona o Audífonos Gamer) */}
+            {/* Accesorios en cabeza */}
             {accessory === 'crown' && (
               <g transform="translate(76, 20)">
                 <polygon
@@ -567,19 +646,19 @@ export default function AnimeAvatar({
               </g>
             )}
 
-            {/* CEJAS */}
+            {/* Cejas */}
             <g stroke="#0f172a" strokeWidth="2.6" fill="none" strokeLinecap="round">
-              {effectiveEmotion === 'miedoso' || effectiveEmotion === 'abrumado' ? (
+              {emotion === 'miedoso' || emotion === 'abrumado' ? (
                 <>
                   <path d={`M${leftEyeX - 9} ${browY + 2} Q${leftEyeX} ${browY - 4} ${leftEyeX + 8} ${browY - 3}`} />
                   <path d={`M${rightEyeX - 8} ${browY - 3} Q${rightEyeX} ${browY - 4} ${rightEyeX + 9} ${browY + 2}`} />
                 </>
-              ) : effectiveEmotion === 'confundido' || effectiveEmotion === 'pensativo' ? (
+              ) : emotion === 'confundido' || emotion === 'pensativo' ? (
                 <>
                   <path d={`M${leftEyeX - 9} ${browY - 4} Q${leftEyeX} ${browY - 7} ${leftEyeX + 8} ${browY - 3}`} />
                   <path d={`M${rightEyeX - 8} ${browY + 1} Q${rightEyeX} ${browY - 1} ${rightEyeX + 9} ${browY + 1}`} />
                 </>
-              ) : effectiveEmotion === 'aburrido' ? (
+              ) : emotion === 'aburrido' ? (
                 <>
                   <line x1={leftEyeX - 9} y1={browY + 2} x2={leftEyeX + 8} y2={browY + 2} />
                   <line x1={rightEyeX - 8} y1={browY + 2} x2={rightEyeX + 9} y2={browY + 2} />
@@ -592,23 +671,23 @@ export default function AnimeAvatar({
               )}
             </g>
 
-            {/* OJOS */}
+            {/* Ojos */}
             {eyesClosed ? (
               <g stroke="#0f172a" strokeWidth="3.2" fill="none" strokeLinecap="round">
                 <path d={`M${leftEyeX - 10} ${eyeY + 1} Q${leftEyeX} ${eyeY + 6} ${leftEyeX + 10} ${eyeY + 1}`} />
                 <path d={`M${rightEyeX - 10} ${eyeY + 1} Q${rightEyeX} ${eyeY + 6} ${rightEyeX + 10} ${eyeY + 1}`} />
               </g>
-            ) : effectiveEmotion === 'confundido' ? (
+            ) : emotion === 'confundido' ? (
               <g stroke="#0f172a" strokeWidth="2.8" fill="none" strokeLinecap="round">
                 <path d={`M${leftEyeX} ${eyeY} m-9,0 a9,9 0 1,0 18,0 a7,7 0 1,0 -14,0 a4,4 0 1,0 8,0`} />
                 <path d={`M${rightEyeX} ${eyeY} m-9,0 a9,9 0 1,0 18,0 a7,7 0 1,0 -14,0 a4,4 0 1,0 8,0`} />
               </g>
-            ) : effectiveEmotion === 'kawaii' ? (
+            ) : emotion === 'kawaii' ? (
               <g stroke="#0f172a" strokeWidth="3.8" fill="none" strokeLinecap="round">
                 <path d={`M${leftEyeX - 10} ${eyeY + 3} Q${leftEyeX} ${eyeY - 10} ${leftEyeX + 10} ${eyeY + 3}`} />
                 <path d={`M${rightEyeX - 10} ${eyeY + 3} Q${rightEyeX} ${eyeY - 10} ${rightEyeX + 10} ${eyeY + 3}`} />
               </g>
-            ) : effectiveEmotion === 'aburrido' ? (
+            ) : emotion === 'aburrido' ? (
               <g>
                 <ellipse cx={leftEyeX} cy={eyeY + 2} rx="8.5" ry="6" fill="#0f172a" />
                 <ellipse cx={rightEyeX} cy={eyeY + 2} rx="8.5" ry="6" fill="#0f172a" />
@@ -617,14 +696,14 @@ export default function AnimeAvatar({
                 <circle cx={leftEyeX + 2} cy={eyeY + 1} r="2" fill="#ffffff" />
                 <circle cx={rightEyeX + 2} cy={eyeY + 1} r="2" fill="#ffffff" />
               </g>
-            ) : effectiveEmotion === 'miedoso' ? (
+            ) : emotion === 'miedoso' ? (
               <g>
                 <circle cx={leftEyeX} cy={eyeY} r="10.5" fill="#ffffff" stroke="#0f172a" strokeWidth="2.8" />
                 <circle cx={rightEyeX} cy={eyeY} r="10.5" fill="#ffffff" stroke="#0f172a" strokeWidth="2.8" />
                 <circle cx={leftEyeX} cy={eyeY} r="3.2" fill="#0f172a" />
                 <circle cx={rightEyeX} cy={eyeY} r="3.2" fill="#0f172a" />
               </g>
-            ) : effectiveEmotion === 'abrumado' ? (
+            ) : emotion === 'abrumado' ? (
               <g stroke="#0f172a" strokeWidth="3.5" strokeLinecap="round">
                 <path d={`M${leftEyeX - 8} ${eyeY - 6} L${leftEyeX + 5} ${eyeY} L${leftEyeX - 8} ${eyeY + 6}`} fill="none" />
                 <path d={`M${rightEyeX + 8} ${eyeY - 6} L${rightEyeX - 5} ${eyeY} L${rightEyeX + 8} ${eyeY + 6}`} fill="none" />
@@ -670,7 +749,7 @@ export default function AnimeAvatar({
               </g>
             )}
 
-            {/* BOCA (Alex & Sani) */}
+            {/* Boca (Alex & Sani) */}
             {!isDuck && (
               <g>
                 {isSpeaking ? (
@@ -685,15 +764,15 @@ export default function AnimeAvatar({
                     animate={{ ry: [2, 5.5, 2.5, 5, 2] }}
                     transition={{ duration: 0.45, repeat: Infinity }}
                   />
-                ) : effectiveEmotion === 'aburrido' ? (
+                ) : emotion === 'aburrido' ? (
                   <line x1="92" y1="129" x2="108" y2="129" stroke="#0f172a" strokeWidth="2.8" strokeLinecap="round" />
-                ) : effectiveEmotion === 'miedoso' || effectiveEmotion === 'abrumado' || effectiveEmotion === 'confundido' ? (
+                ) : emotion === 'miedoso' || emotion === 'abrumado' || emotion === 'confundido' ? (
                   <path d="M89 130 Q94 124 100 130 Q106 135 111 129" fill="none" stroke="#0f172a" strokeWidth="2.8" strokeLinecap="round" />
-                ) : effectiveEmotion === 'pensativo' ? (
+                ) : emotion === 'pensativo' ? (
                   <circle cx="104" cy="129" r="3.2" fill="none" stroke="#0f172a" strokeWidth="2.8" />
-                ) : effectiveEmotion === 'aprendiendo' || effectiveEmotion === 'kawaii' ? (
+                ) : emotion === 'aprendiendo' || emotion === 'kawaii' ? (
                   <path d="M90 124 Q100 137 110 124 Z" fill="#fb7185" stroke="#0f172a" strokeWidth="2.6" />
-                ) : effectiveEmotion === 'erudito' ? (
+                ) : emotion === 'erudito' ? (
                   <path d="M91 127 Q100 133 109 127" fill="none" stroke="#0f172a" strokeWidth="2.8" strokeLinecap="round" />
                 ) : (
                   <path d="M90 129 Q102 135 113 123" fill="none" stroke="#0f172a" strokeWidth="3" strokeLinecap="round" />
@@ -701,15 +780,15 @@ export default function AnimeAvatar({
               </g>
             )}
 
-            {/* SONROJO */}
-            {(effectiveEmotion === 'kawaii' || effectiveEmotion === 'aprendiendo') && (
-              <g opacity={effectiveEmotion === 'kawaii' ? 0.8 : 0.45}>
+            {/* Sonrojo */}
+            {(emotion === 'kawaii' || emotion === 'aprendiendo') && (
+              <g opacity={emotion === 'kawaii' ? 0.8 : 0.45}>
                 <ellipse cx="66" cy={eyeY + 13} rx="8.5" ry="4.5" fill="#fb7185" />
                 <ellipse cx="134" cy={eyeY + 13} rx="8.5" ry="4.5" fill="#fb7185" />
               </g>
             )}
 
-            {/* LENTES */}
+            {/* Lentes */}
             {showGlasses && (
               <g>
                 <rect
@@ -755,15 +834,15 @@ export default function AnimeAvatar({
               </g>
             )}
 
-            {/* ACCESORIOS DE EMOCIÓN */}
-            {effectiveEmotion === 'miedoso' && (
+            {/* Accesorios de estado */}
+            {emotion === 'miedoso' && (
               <g stroke="#60a5fa" strokeWidth="3" strokeLinecap="round" opacity="0.85">
                 <line x1="76" y1="62" x2="76" y2="82" />
                 <line x1="84" y1="60" x2="84" y2="85" />
                 <line x1="92" y1="62" x2="92" y2="80" />
               </g>
             )}
-            {effectiveEmotion === 'abrumado' && (
+            {emotion === 'abrumado' && (
               <motion.path
                 d="M152 60 Q162 76 152 84 Q142 76 152 60 Z"
                 fill="#38bdf8"
@@ -773,7 +852,7 @@ export default function AnimeAvatar({
                 transition={{ duration: 1, repeat: Infinity }}
               />
             )}
-            {effectiveEmotion === 'confundido' && (
+            {emotion === 'confundido' && (
               <g>
                 <polygon points="100,14 78,52 122,52" fill="#f43f5e" stroke="#0f172a" strokeWidth="3" />
                 <text x="95" y="44" fill="#ffffff" fontSize="18" fontWeight="bold">?</text>
@@ -781,14 +860,14 @@ export default function AnimeAvatar({
                 <text x="34" y="72" fill="#fda4af" fontSize="20" fontWeight="bold">?</text>
               </g>
             )}
-            {effectiveEmotion === 'pensativo' && (
+            {emotion === 'pensativo' && (
               <g>
                 <circle cx="152" cy="68" r="5" fill="#e0f2fe" stroke="#0f172a" strokeWidth="2" />
                 <circle cx="163" cy="54" r="8" fill="#e0f2fe" stroke="#0f172a" strokeWidth="2" />
                 <text x="158" y="58" fill="#0f172a" fontSize="11" fontWeight="bold">...</text>
               </g>
             )}
-            {effectiveEmotion === 'aprendiendo' && (
+            {emotion === 'aprendiendo' && (
               <g transform="translate(136, 138)">
                 <rect x="0" y="0" width="28" height="34" rx="4" fill="#fef08a" stroke="#0f172a" strokeWidth="2.5" />
                 <line x1="6" y1="10" x2="22" y2="10" stroke="#0f172a" strokeWidth="2" />
@@ -796,7 +875,7 @@ export default function AnimeAvatar({
                 <line x1="6" y1="26" x2="17" y2="26" stroke="#0f172a" strokeWidth="2" />
               </g>
             )}
-            {effectiveEmotion === 'kawaii' && (
+            {emotion === 'kawaii' && (
               <g fill="#fde047">
                 <motion.text
                   x="28"
@@ -823,13 +902,14 @@ export default function AnimeAvatar({
         </svg>
       </div>
 
+      {/* Etiqueta de estado (sin botones manuales) */}
       <AnimatePresence mode="wait">
         <motion.div
-          key={`${effectiveEmotion}-${locale}`}
+          key={`${emotion}-${locale}`}
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -6 }}
-          className="mt-2 flex flex-col items-center text-center"
+          className="relative z-10 mt-2 flex flex-col items-center text-center"
         >
           <span
             className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs font-bold tracking-wide uppercase ${styleMeta.badgeClass}`}

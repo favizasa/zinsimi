@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { supabase } from '@/lib/supabase';
-import { getInitialGreeting } from '@/lib/ai-engine';
+import { getInitialGreeting, getSubtopicBySlug } from '@/lib/ai-engine';
 import { getLocalizedTopicTitle } from '@/lib/i18n';
 
 const createSessionSchema = z.object({
-  topicId: z.string().uuid(),
+  topicId: z.string().uuid().optional(),
+  subtopicSlug: z.string().min(2).default('recursividad-pila'),
   avatarCharacter: z.enum(['alex', 'sani', 'duck']),
   avatarColor: z.string().min(4).max(20).default('#F5D0A9'),
   locale: z.enum(['en', 'es', 'zh', 'hi', 'fr']).default('en'),
@@ -23,22 +24,33 @@ export async function POST(request: Request) {
       );
     }
 
-    const { topicId, avatarCharacter, avatarColor, locale } = parsed.data;
+    const { topicId, subtopicSlug, avatarCharacter, avatarColor, locale } =
+      parsed.data;
 
-    const { data: topic, error: topicError } = await supabase
-      .from('topics')
-      .select('*')
-      .eq('id', topicId)
-      .single();
-
-    if (topicError || !topic) {
-      return NextResponse.json({ error: 'Topic not found' }, { status: 404 });
+    // Resolver un topic_id válido en Supabase para mantener integridad referencial
+    let resolvedDbTopicId = topicId;
+    if (!resolvedDbTopicId) {
+      const { data: fallbackTopic } = await supabase
+        .from('topics')
+        .select('id')
+        .limit(1)
+        .single();
+      resolvedDbTopicId = fallbackTopic?.id;
     }
+
+    if (!resolvedDbTopicId) {
+      return NextResponse.json(
+        { error: 'No base topic found in database' },
+        { status: 404 }
+      );
+    }
+
+    const subtopic = getSubtopicBySlug(subtopicSlug);
 
     const { data: session, error: sessionError } = await supabase
       .from('sessions')
       .insert({
-        topic_id: topic.id,
+        topic_id: resolvedDbTopicId,
         avatar_character: avatarCharacter,
         avatar_color: avatarColor,
         emotion: 'aburrido',
@@ -58,7 +70,11 @@ export async function POST(request: Request) {
       );
     }
 
-    const localizedTitle = getLocalizedTopicTitle(topic.slug, topic.title, locale);
+    const localizedTitle = getLocalizedTopicTitle(
+      subtopic.slug,
+      subtopic.localized.en.title,
+      locale
+    );
     const greeting = getInitialGreeting(avatarCharacter, localizedTitle, locale);
 
     const { data: welcomeMessage } = await supabase
@@ -75,13 +91,13 @@ export async function POST(request: Request) {
     return NextResponse.json({
       session,
       topic: {
-        id: topic.id,
-        slug: topic.slug,
-        title: topic.title,
-        category: topic.category,
-        difficulty: topic.difficulty,
-        description: topic.description,
-        conceptCount: Array.isArray(topic.concepts) ? topic.concepts.length : 4,
+        id: resolvedDbTopicId,
+        slug: subtopic.slug,
+        title: localizedTitle,
+        category: subtopic.themeId,
+        difficulty: subtopic.difficulty,
+        description: subtopic.localized[locale].description,
+        conceptCount: subtopic.concepts.length,
       },
       messages: welcomeMessage ? [welcomeMessage] : [],
       beliefs: [],

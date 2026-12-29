@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { supabase } from '@/lib/supabase';
-import { generateTeachingOptions } from '@/lib/ai-engine';
+import { generateTeachingOptions, getSubtopicBySlug } from '@/lib/ai-engine';
 import { TRANSLATIONS } from '@/lib/i18n';
-import type { AvatarBelief, Locale, Topic } from '@/lib/types';
+import type { AvatarBelief, Locale } from '@/lib/types';
 
 const toolBodySchema = z.object({
   tool: z.enum(['pala', 'bombilla', 'lupa', 'opciones']),
+  subtopicSlug: z.string().default('recursividad-pila'),
   locale: z.enum(['en', 'es', 'zh', 'hi', 'fr']).default('en'),
 });
 
@@ -53,7 +54,7 @@ export async function POST(
       return NextResponse.json({ error: 'Invalid tool' }, { status: 400 });
     }
 
-    const { tool, locale } = parsed.data;
+    const { tool, subtopicSlug, locale } = parsed.data;
     const t = TRANSLATIONS[locale].toolsApi;
     const cost = TOOL_COSTS[tool];
 
@@ -74,19 +75,14 @@ export async function POST(
       );
     }
 
-    const [{ data: topic }, { data: beliefs }] = await Promise.all([
-      supabase.from('topics').select('*').eq('id', session.topic_id).single(),
-      supabase.from('avatar_beliefs').select('*').eq('session_id', sessionId),
-    ]);
-
-    if (!topic) {
-      return NextResponse.json({ error: 'Topic not found' }, { status: 404 });
-    }
+    const { data: beliefs } = await supabase
+      .from('avatar_beliefs')
+      .select('*')
+      .eq('session_id', sessionId);
 
     const beliefsList = (beliefs || []) as AvatarBelief[];
-    const typedTopic = topic as Topic;
-    const localizedConcepts =
-      TRANSLATIONS[locale].topicsBySlug[typedTopic.slug]?.concepts || {};
+    const subtopic = getSubtopicBySlug(subtopicSlug);
+    const localizedConcepts = subtopic.localized[locale].concepts || {};
 
     let actualCost: number = cost;
     let payload: Record<string, unknown> = {};
@@ -105,7 +101,7 @@ export async function POST(
         beliefsList.filter((b) => b.is_correct).map((b) => b.concept_key)
       );
       const wrongBelief = beliefsList.find((b) => !b.is_correct);
-      const missingConcept = typedTopic.concepts.find(
+      const missingConcept = subtopic.concepts.find(
         (c) => !correctKeys.has(c.key)
       );
 
@@ -132,7 +128,7 @@ export async function POST(
       }
     } else if (tool === 'opciones') {
       const options = await generateTeachingOptions({
-        topic: typedTopic,
+        subtopic,
         beliefs: beliefsList,
         locale,
       });

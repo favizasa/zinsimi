@@ -1,14 +1,15 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { supabase } from '@/lib/supabase';
-import { runExamPipeline } from '@/lib/ai-engine';
-import type { AvatarBelief, AvatarEmotion, Locale, Topic } from '@/lib/types';
+import { getSubtopicBySlug, runExamPipeline } from '@/lib/ai-engine';
+import type { AvatarBelief, AvatarEmotion, Locale } from '@/lib/types';
 
 const examBodySchema = z
   .object({
+    subtopicSlug: z.string().default('recursividad-pila'),
     locale: z.enum(['en', 'es', 'zh', 'hi', 'fr']).default('en'),
   })
-  .default({ locale: 'en' });
+  .default({ subtopicSlug: 'recursividad-pila', locale: 'en' });
 
 export async function POST(
   request: Request,
@@ -17,10 +18,15 @@ export async function POST(
   try {
     const { id: sessionId } = await context.params;
     let locale: Locale = 'en';
+    let subtopicSlug = 'recursividad-pila';
+
     try {
       const raw = await request.json();
       const parsed = examBodySchema.safeParse(raw);
-      if (parsed.success) locale = parsed.data.locale;
+      if (parsed.success) {
+        locale = parsed.data.locale;
+        subtopicSlug = parsed.data.subtopicSlug;
+      }
     } catch {
       locale = 'en';
     }
@@ -35,18 +41,16 @@ export async function POST(
       return NextResponse.json({ error: 'Session not found' }, { status: 404 });
     }
 
-    const [{ data: topic }, { data: beliefs }] = await Promise.all([
-      supabase.from('topics').select('*').eq('id', session.topic_id).single(),
-      supabase.from('avatar_beliefs').select('*').eq('session_id', sessionId),
-    ]);
+    const { data: beliefs } = await supabase
+      .from('avatar_beliefs')
+      .select('*')
+      .eq('session_id', sessionId);
 
-    if (!topic) {
-      return NextResponse.json({ error: 'Topic not found' }, { status: 404 });
-    }
+    const subtopic = getSubtopicBySlug(subtopicSlug);
 
     const examResult = await runExamPipeline({
       character: session.avatar_character,
-      topic: topic as Topic,
+      subtopic,
       beliefs: (beliefs || []) as AvatarBelief[],
       locale,
     });
