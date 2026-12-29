@@ -1,3 +1,5 @@
+export type Locale = 'en' | 'es' | 'zh' | 'hi' | 'fr';
+
 export type AvatarCharacter = 'alex' | 'sani' | 'duck';
 
 export type AvatarEmotion =

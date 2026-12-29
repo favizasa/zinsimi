@@ -1,17 +1,44 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { supabase } from '@/lib/supabase';
-import type { AvatarBelief, Topic } from '@/lib/types';
+import { generateTeachingOptions } from '@/lib/ai-engine';
+import { TRANSLATIONS } from '@/lib/i18n';
+import type { AvatarBelief, Locale, Topic } from '@/lib/types';
 
 const toolBodySchema = z.object({
-  tool: z.enum(['pala', 'bombilla', 'lupa']),
+  tool: z.enum(['pala', 'bombilla', 'lupa', 'opciones']),
+  locale: z.enum(['en', 'es', 'zh', 'hi', 'fr']).default('en'),
 });
 
 const TOOL_COSTS = {
   lupa: 10,
   bombilla: 15,
+  opciones: 15,
   pala: 20,
 } as const;
+
+const OPTIONS_TITLE: Record<Locale, { title: string; desc: string }> = {
+  en: {
+    title: '3 Teaching Alternatives (15 ⚡)',
+    desc: 'Pick one of these explanations to teach your apprentice right away:',
+  },
+  es: {
+    title: '3 Alternativas para Enseñar (15 ⚡)',
+    desc: 'Elige una de estas explicaciones para enseñarle a tu aprendiz ahora mismo:',
+  },
+  zh: {
+    title: '3 种教学选项 (15 ⚡)',
+    desc: '选择以下任意一种解释立即发送给你的学徒：',
+  },
+  hi: {
+    title: 'पढ़ाने के 3 विकल्प (15 ⚡)',
+    desc: 'अपने शिष्य को तुरंत समझाने के लिए इनमें से एक विकल्प चुनें:',
+  },
+  fr: {
+    title: "3 Alternatives d'Explication (15 ⚡)",
+    desc: 'Choisissez une de ces explications pour enseigner immédiatement :',
+  },
+};
 
 export async function POST(
   request: Request,
@@ -23,10 +50,11 @@ export async function POST(
     const parsed = toolBodySchema.safeParse(body);
 
     if (!parsed.success) {
-      return NextResponse.json({ error: 'Herramienta inválida' }, { status: 400 });
+      return NextResponse.json({ error: 'Invalid tool' }, { status: 400 });
     }
 
-    const { tool } = parsed.data;
+    const { tool, locale } = parsed.data;
+    const t = TRANSLATIONS[locale].toolsApi;
     const cost = TOOL_COSTS[tool];
 
     const { data: session, error: sessionError } = await supabase
@@ -36,14 +64,12 @@ export async function POST(
       .single();
 
     if (sessionError || !session) {
-      return NextResponse.json({ error: 'Sesión no encontrada' }, { status: 404 });
+      return NextResponse.json({ error: 'Session not found' }, { status: 404 });
     }
 
     if (session.sparks < cost) {
       return NextResponse.json(
-        {
-          error: `Necesitas ${cost} chispas para usar esta herramienta (tienes ${session.sparks}). ¡Explica un concepto bien para ganar más!`,
-        },
+        { error: t.notEnoughSparks(cost, session.sparks) },
         { status: 400 }
       );
     }
@@ -54,24 +80,23 @@ export async function POST(
     ]);
 
     if (!topic) {
-      return NextResponse.json({ error: 'Tema no encontrado' }, { status: 404 });
+      return NextResponse.json({ error: 'Topic not found' }, { status: 404 });
     }
 
     const beliefsList = (beliefs || []) as AvatarBelief[];
     const typedTopic = topic as Topic;
+    const localizedConcepts =
+      TRANSLATIONS[locale].topicsBySlug[typedTopic.slug]?.concepts || {};
 
     let actualCost: number = cost;
     let payload: Record<string, unknown> = {};
 
     if (tool === 'lupa') {
       payload = {
-        title: 'Cuaderno del Aprendiz (Lupa)',
-        description:
-          beliefsList.length === 0
-            ? 'El cuaderno todavía está en blanco. ¡Empieza explicándole el concepto básico!'
-            : 'Esto es exactamente lo que tu aprendiz tiene anotado en su mente ahora mismo:',
+        title: t.lupaTitle,
+        description: beliefsList.length === 0 ? t.lupaEmpty : t.lupaFilled,
         notes: beliefsList.map((b) => ({
-          concept_key: b.concept_key,
+          concept_key: localizedConcepts[b.concept_key] || b.concept_key,
           belief_text: b.belief_text,
         })),
       };
@@ -85,44 +110,56 @@ export async function POST(
       );
 
       if (wrongBelief) {
+        const conceptLabel =
+          localizedConcepts[wrongBelief.concept_key] || wrongBelief.concept_key;
         payload = {
-          title: 'Chispa de Idea (Bombilla)',
-          hint: `Parece que tu aprendiz guardó una idea torcida sobre "${wrongBelief.concept_key}". Prueba aclarar ese punto con un ejemplo concreto o usa La Pala para excavar el error exacto.`,
+          title: t.bombillaTitle,
+          hint: t.bombillaWrong(conceptLabel),
         };
       } else if (missingConcept) {
+        const conceptLabel =
+          localizedConcepts[missingConcept.key] || missingConcept.label;
         payload = {
-          title: 'Chispa de Idea (Bombilla)',
-          hint: `Tu aprendiz todavía no tiene claro el concepto de "${missingConcept.label}". Intenta explicárselo con tus propias palabras y un ejemplo corto.`,
+          title: t.bombillaTitle,
+          hint: t.bombillaMissing(conceptLabel),
         };
       } else {
         actualCost = 0;
         payload = {
-          title: '¡Todo cubierto!',
-          hint: 'Tu aprendiz ya cubrió todos los conceptos clave de este tema. ¡Ya puedes tocar El Timbre y mandarlo al examen! (No se cobraron chispas).',
+          title: t.bombillaDoneTitle,
+          hint: t.bombillaDoneHint,
         };
       }
+    } else if (tool === 'opciones') {
+      const options = await generateTeachingOptions({
+        topic: typedTopic,
+        beliefs: beliefsList,
+        locale,
+      });
+      payload = {
+        title: OPTIONS_TITLE[locale].title,
+        description: OPTIONS_TITLE[locale].desc,
+        options,
+      };
     } else if (tool === 'pala') {
       const errors = beliefsList.filter((b) => !b.is_correct);
       if (errors.length === 0) {
         actualCost = 0;
         payload = {
-          title: 'Excavación Limpia (La Pala)',
+          title: t.palaCleanTitle,
           foundErrors: false,
-          message:
-            '¡Buenas noticias! Excavaste en la mente de tu aprendiz y no hay errores conceptuales enterrados. No se cobraron chispas.',
+          message: t.palaCleanMsg,
           errors: [],
         };
       } else {
         payload = {
-          title: '¡Errores Desenterrados! (La Pala)',
+          title: t.palaFoundTitle,
           foundErrors: true,
-          message:
-            'Encontraste exactamente qué entendió mal tu aprendiz. Explícale de nuevo estos puntos para corregirlo:',
+          message: t.palaFoundMsg,
           errors: errors.map((e) => ({
-            concept_key: e.concept_key,
+            concept_key: localizedConcepts[e.concept_key] || e.concept_key,
             belief_text: e.belief_text,
-            misconception_note:
-              e.misconception_note || 'Concepto incompleto o impreciso.',
+            misconception_note: e.misconception_note || '',
           })),
         };
       }
@@ -130,20 +167,19 @@ export async function POST(
 
     const newSparks = Math.max(0, session.sparks - actualCost);
 
-    const [{ data: updatedSession }] = await Promise.all([
-      supabase
-        .from('sessions')
-        .update({ sparks: newSparks, updated_at: new Date().toISOString() })
-        .eq('id', sessionId)
-        .select('*')
-        .single(),
-      supabase.from('tool_usages').insert({
-        session_id: sessionId,
-        tool_name: tool,
-        cost: actualCost,
-        result: payload,
-      }),
-    ]);
+    const { data: updatedSession } = await supabase
+      .from('sessions')
+      .update({ sparks: newSparks, updated_at: new Date().toISOString() })
+      .eq('id', sessionId)
+      .select('*')
+      .single();
+
+    await supabase.from('tool_usages').insert({
+      session_id: sessionId,
+      tool_name: tool === 'opciones' ? 'bombilla' : tool,
+      cost: actualCost,
+      result: { requested_tool: tool, ...payload },
+    });
 
     return NextResponse.json({
       tool,
@@ -154,7 +190,7 @@ export async function POST(
   } catch (error) {
     console.error('POST /api/sessions/[id]/tools error:', error);
     return NextResponse.json(
-      { error: 'No se pudo usar la herramienta' },
+      { error: 'Could not activate tool' },
       { status: 500 }
     );
   }

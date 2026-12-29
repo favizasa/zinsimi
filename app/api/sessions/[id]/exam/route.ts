@@ -1,14 +1,29 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { supabase } from '@/lib/supabase';
 import { runExamPipeline } from '@/lib/ai-engine';
-import type { AvatarBelief, AvatarEmotion, Topic } from '@/lib/types';
+import type { AvatarBelief, AvatarEmotion, Locale, Topic } from '@/lib/types';
+
+const examBodySchema = z
+  .object({
+    locale: z.enum(['en', 'es', 'zh', 'hi', 'fr']).default('en'),
+  })
+  .default({ locale: 'en' });
 
 export async function POST(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id: sessionId } = await context.params;
+    let locale: Locale = 'en';
+    try {
+      const raw = await request.json();
+      const parsed = examBodySchema.safeParse(raw);
+      if (parsed.success) locale = parsed.data.locale;
+    } catch {
+      locale = 'en';
+    }
 
     const { data: session, error: sessionError } = await supabase
       .from('sessions')
@@ -17,7 +32,7 @@ export async function POST(
       .single();
 
     if (sessionError || !session) {
-      return NextResponse.json({ error: 'Sesión no encontrada' }, { status: 404 });
+      return NextResponse.json({ error: 'Session not found' }, { status: 404 });
     }
 
     const [{ data: topic }, { data: beliefs }] = await Promise.all([
@@ -26,18 +41,19 @@ export async function POST(
     ]);
 
     if (!topic) {
-      return NextResponse.json({ error: 'Tema no encontrado' }, { status: 404 });
+      return NextResponse.json({ error: 'Topic not found' }, { status: 404 });
     }
 
     const examResult = await runExamPipeline({
       character: session.avatar_character,
       topic: topic as Topic,
       beliefs: (beliefs || []) as AvatarBelief[],
+      locale,
     });
 
     const total = examResult.answers.length || 3;
     const score = examResult.answers.filter((a) => a.is_correct).length;
-    const passed = score >= Math.ceil(total * 0.66); // Aprueba con 2/3 o 3/3
+    const passed = score >= Math.ceil(total * 0.66);
 
     const finalEmotion: AvatarEmotion = passed
       ? 'inteligente_pro'
@@ -89,7 +105,7 @@ export async function POST(
   } catch (error) {
     console.error('POST /api/sessions/[id]/exam error:', error);
     return NextResponse.json(
-      { error: 'Error al ejecutar el examen' },
+      { error: 'Error running exam' },
       { status: 500 }
     );
   }

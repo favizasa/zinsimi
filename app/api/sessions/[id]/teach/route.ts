@@ -7,10 +7,12 @@ import {
   runApprenticeAgent,
   runHiddenEvaluator,
 } from '@/lib/ai-engine';
+import { getLocalizedTopicTitle } from '@/lib/i18n';
 import type { AvatarBelief, Topic } from '@/lib/types';
 
 const teachBodySchema = z.object({
-  message: z.string().trim().min(1, 'Escribe una explicación primero').max(2000),
+  message: z.string().trim().min(1).max(2000),
+  locale: z.enum(['en', 'es', 'zh', 'hi', 'fr']).default('en'),
 });
 
 export async function POST(
@@ -24,14 +26,13 @@ export async function POST(
 
     if (!parsed.success) {
       return NextResponse.json(
-        { error: 'Mensaje inválido', details: parsed.error.flatten() },
+        { error: 'Invalid message', details: parsed.error.flatten() },
         { status: 400 }
       );
     }
 
-    const userMessage = parsed.data.message;
+    const { message: userMessage, locale } = parsed.data;
 
-    // 1. Cargar sesión, tema real, memoria actual y últimos mensajes
     const { data: session, error: sessionError } = await supabase
       .from('sessions')
       .select('*')
@@ -39,7 +40,7 @@ export async function POST(
       .single();
 
     if (sessionError || !session) {
-      return NextResponse.json({ error: 'Sesión no encontrada' }, { status: 404 });
+      return NextResponse.json({ error: 'Session not found' }, { status: 404 });
     }
 
     const [{ data: topic }, { data: currentBeliefs }, { data: recentMessages }] =
@@ -55,25 +56,23 @@ export async function POST(
       ]);
 
     if (!topic) {
-      return NextResponse.json({ error: 'Tema no encontrado' }, { status: 404 });
+      return NextResponse.json({ error: 'Topic not found' }, { status: 404 });
     }
 
-    // 2. Guardar mensaje del estudiante
     await supabase.from('messages').insert({
       session_id: sessionId,
       role: 'user',
       content: userMessage,
     });
 
-    // 3. Ejecutar Agente Evaluador Oculto (Cerebro 1)
     const evaluation = await runHiddenEvaluator({
       topic: topic as Topic,
       userMessage,
       currentBeliefs: (currentBeliefs || []) as AvatarBelief[],
       recentHistory: recentMessages || [],
+      locale,
     });
 
-    // 4. Actualizar memoria aislada del avatar (solo conceptos válidos del tema)
     const validKeys = new Set(
       ((topic as Topic).concepts || []).map((c) => c.key)
     );
@@ -91,14 +90,13 @@ export async function POST(
           is_correct: belief.is_correct,
           misconception_note: belief.is_correct
             ? null
-            : belief.misconception_note || 'Concepto explicado de forma imprecisa.',
+            : belief.misconception_note || 'Concept explained imprecisely.',
           updated_at: new Date().toISOString(),
         },
         { onConflict: 'session_id,concept_key' }
       );
     }
 
-    // Recargar memoria actualizada para el Agente Aprendiz
     const { data: updatedBeliefs } = await supabase
       .from('avatar_beliefs')
       .select('*')
@@ -106,7 +104,6 @@ export async function POST(
 
     const beliefsList = (updatedBeliefs || []) as AvatarBelief[];
 
-    // 5. Recalcular puntaje, racha, chispas y emoción anime
     const newIntelligence = clampScore(
       session.intelligence_score + evaluation.intelligence_delta
     );
@@ -128,10 +125,11 @@ export async function POST(
       quality: evaluation.explanation_quality,
     });
 
-    // 6. Ejecutar Agente Aprendiz Anime (Cerebro 2 - SOLO ve beliefsList)
+    const localizedTitle = getLocalizedTopicTitle(topic.slug, topic.title, locale);
+
     const apprenticeReply = await runApprenticeAgent({
       character: session.avatar_character,
-      topicTitle: topic.title,
+      topicTitle: localizedTitle,
       emotion: nextEmotion,
       intelligence: newIntelligence,
       confusion: newConfusion,
@@ -139,9 +137,9 @@ export async function POST(
       recentHistory: recentMessages || [],
       userMessage,
       isOverwhelming: evaluation.is_overwhelming,
+      locale,
     });
 
-    // 7. Guardar estado actualizado y respuesta del avatar
     const [{ data: updatedSession }, { data: assistantMessage }] =
       await Promise.all([
         supabase
@@ -185,8 +183,8 @@ export async function POST(
     console.error('POST /api/sessions/[id]/teach error:', error);
     return NextResponse.json(
       {
-        error: 'Error al procesar la enseñanza',
-        details: error instanceof Error ? error.message : 'Error desconocido',
+        error: 'Error processing explanation',
+        details: error instanceof Error ? error.message : 'Unknown error',
       },
       { status: 500 }
     );
